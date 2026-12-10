@@ -19,8 +19,8 @@ def test_record_status_upserts(tmp_path):
 def test_record_status_creates_new_row(tmp_path):
     apps = tmp_path / "applications.json"
     apps.write_text("[]", encoding="utf-8")
-    record_status(apps, job_id="JOB-999", status="needs_sam",
+    record_status(apps, job_id="JOB-999", status="needs_you",
                   run_dir="/runs/x", note="citizenship halt")
     data = json.loads(apps.read_text(encoding="utf-8"))
     assert data[0]["job_id"] == "JOB-999"
-    assert data[0]["status"] == "needs_sam"
+    assert data[0]["status"] == "needs_you"

@@ -1,6 +1,9 @@
-# examples/ — starter files
+# examples/ — sample files
 
-Copy these to get from a fresh clone to a working dry-run. None of them contain real personal data.
+**You don't need to copy these by hand any more:** `career-engine init --from <folder with your resume>`
+builds all of your files from your own documents (see `playbooks/setup.md`). These samples describe a
+fictional person, "Sam Rivera", and stay here as a reference for each file's shape and for the test suite.
+None of them contain real personal data.
 
 | File | Copy it to | What it is |
 |------|------------|------------|

@@ -6,7 +6,7 @@ NOT failed hard. So this module's only job is to RECOGNIZE the gate, so two call
 divert cleanly:
 
   (a) orchestrator staging — if a captcha is present, the staged record becomes
-      needs_sam with a "captcha-gated, manual submit required" reason.
+      needs_you with a "captcha-gated, manual submit required" reason.
   (b) finish.py replay pre-submit — abort the auto-submit click with the same reason.
 
 CRITICAL distinction — VISIBLE vs INVISIBLE:

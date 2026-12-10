@@ -9,7 +9,7 @@ on verdict != PASS) would refuse the submit. The STATUS lies.
 
 THE INVARIANT (reconciliation): a staged record may carry status `ready_to_submit` ONLY if
 finish.can_submit(record) returns (True, ""). cli._reconcile_ready_status downgrades a lying
-ready_to_submit to needs_sam (a status the dashboard already treats as not-review-ready) using
+ready_to_submit to needs_you (a status the dashboard already treats as not-review-ready) using
 finish.can_submit as the single source of truth — it must NEVER touch can_submit's fail-closed logic.
 
   (a) converge "skipped" AND no PASS audit  -> status downgraded OFF ready_to_submit
@@ -39,7 +39,7 @@ def _record(appdir: Path, **over) -> dict:
         "work_auth": [{"field": "sponsor", "answer": "No"}],
         "custom_qs": [{"q": "Why us?", "kind": "essay", "status": "answered", "value": "x"}],
         "unfilled_required": [],
-        "needs_sam": [],
+        "needs_you": [],
         "audit": {"verdict": "PASS", "judge_ran": True, "gate_blocks": 0,
                   "block_findings": 0, "findings": []},
         "quality_audit": {"verdict": "PASS", "judge_ran": True, "calibration": []},
@@ -99,7 +99,7 @@ def test_error_with_no_audit_downgrades_gate_never_ran(tmp_path, monkeypatch):
     rec.pop("audit")  # no audit at all -> gate never ran
     _, mp = _setup(tmp_path, monkeypatch, rec)
     cli._reconcile_ready_status("JOB-246", converge_tag="error")
-    assert _status(mp) == "needs_sam"
+    assert _status(mp) == "needs_you"
 
 
 # ======================================================================================

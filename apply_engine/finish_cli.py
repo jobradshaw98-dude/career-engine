@@ -69,6 +69,20 @@ def _utf8_stdout() -> None:
             pass
 
 
+def _person_confirms(job_id: str, stdin=None) -> bool:
+    """The one submit path in this package asks the person to type a confirmation at a real
+    terminal. Without one (a script, a scheduler, an AI agent's subprocess) it refuses, so the
+    engine never submits on anyone's behalf without that person there."""
+    stdin = stdin or sys.stdin
+    if not getattr(stdin, "isatty", lambda: False)():
+        return False
+    try:
+        typed = input(f"This will SUBMIT the application for {job_id}. Type SUBMIT {job_id} to go ahead: ")
+    except EOFError:
+        return False
+    return typed.strip() == f"SUBMIT {job_id}"
+
+
 def main(argv=None) -> int:
     _utf8_stdout()
     ap = argparse.ArgumentParser(prog="apply_engine.finish_cli")
@@ -81,6 +95,10 @@ def main(argv=None) -> int:
     ap.add_argument("--headless", action="store_true", default=False,
                     help="Run headless (default: visible browser, since this is a human-review path).")
     args = ap.parse_args(argv)
+    if args.submit and not _person_confirms(args.job_id):
+        print("Not submitted. Submitting needs the applicant at the keyboard: run this yourself in a "
+              f"terminal and type SUBMIT {args.job_id} when asked. Use --open to review instead.")
+        return 3
 
     result = finish_job(
         args.job_id,

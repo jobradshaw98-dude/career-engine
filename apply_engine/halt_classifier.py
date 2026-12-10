@@ -27,7 +27,7 @@ The qkey normalization MUST match the /provide-answer route + regen_answer._qkey
 import re
 from pathlib import Path
 
-# A needs_sam / unfilled item that is an internal field key, not a human question, has no
+# A needs_you / unfilled item that is an internal field key, not a human question, has no
 # answer the user can supply from the dashboard -> escalate, not answerable. Mirrors the dashboard's
 # aria_server._is_raw_field_key intent: a bare token (UUID / snake_case id / cards[...] name) with
 # no space and no '?'. Kept here so the engine doesn't depend on the server.
@@ -53,9 +53,9 @@ _ANSWERABLE = {"screening_yesno", "missing_value", "city", "work_auth",
 # answer_target.kind per answerable category (§4). escalate categories force kind="none".
 _TARGET_KIND = {
     "screening_yesno": "custom_q",
-    "missing_value": "needs_sam",
-    "city": "needs_sam",
-    "work_auth": "needs_sam",
+    "missing_value": "needs_you",
+    "city": "needs_you",
+    "work_auth": "needs_you",
     "calibration_unfixable": "custom_q",
     "unverifiable_claim": "custom_q",
 }
@@ -129,7 +129,7 @@ def classify_halt(out, page, ctx, *, category: str, halt_ts: str,
         target_kind = "none"
         qkey = ""
     else:
-        target_kind = _TARGET_KIND.get(category, "needs_sam")
+        target_kind = _TARGET_KIND.get(category, "needs_you")
         qkey = _qkey(answer_qkey_source or question)
 
     # Deterministic id: job_id + the (caller-supplied, real) halt timestamp, digits of the

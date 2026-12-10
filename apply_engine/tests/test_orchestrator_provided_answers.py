@@ -2,7 +2,7 @@
 
 The bug: when a card halts at needs_input because the engine declined a custom question,
 The user supplies the answer via `regen_answer --provide`, which writes it onto the staged
-record's custom_q (answered_by="sam"). On the NEXT stage the orchestrator re-extracted
+record's custom_q (answered_by="user"). On the NEXT stage the orchestrator re-extracted
 every question from the live form and re-ran the classifier, re-declining the same one ->
 the card could never reach the brink. The fix loads the prior record's user-provided
 answers at stage start and, in each custom-question handler, DRIVES the provided value into
@@ -34,7 +34,7 @@ def _seed(monkeypatch, tmp_path, job_id, custom_qs):
     data_dir.mkdir()
     monkeypatch.setattr(config, "ARIA_DATA", data_dir)
     rec = {"job_id": job_id, "company": "Acme", "role": "Sim Engineer",
-           "status": "needs_input", "needs_sam": [], "custom_qs": custom_qs}
+           "status": "needs_input", "needs_you": [], "custom_qs": custom_qs}
     (data_dir / "staged_applications.json").write_text(
         json.dumps([rec], indent=2), encoding="utf-8")
     return data_dir
@@ -51,7 +51,7 @@ def test_provided_react_select_is_filled_not_redeclined(
     job_id = "JOB-RS-PROVIDED"
     _seed(monkeypatch, tmp_path, job_id, [
         {"q": "Have you helped develop and validate FEA models?",
-         "kind": "react_select", "status": "answered", "answered_by": "sam",
+         "kind": "react_select", "status": "answered", "answered_by": "user",
          "value": "Yes", "reason": "", "review_findings": []},
     ])
     job = {"id": job_id, "company": "Acme", "title": "Sim Engineer",
@@ -68,8 +68,8 @@ def test_provided_react_select_is_filled_not_redeclined(
     fea = next(g for q, g in gens.items() if "fea models" in q.lower())
     assert fea["status"] == "answered"
     assert fea["value"] == "Yes"
-    assert fea.get("answered_by") == "sam"
-    # THE FIX: the engine never halted ON the FEA question (no needs_sam escalation for it,
+    assert fea.get("answered_by") == "user"
+    # THE FIX: the engine never halted ON the FEA question (no needs_you escalation for it,
     # no fill_error) — it consumed the user's answer and drove the live widget. (The modern form
     # also has required Country/State react-selects the bare test profile doesn't fill, so the
     # overall card stays needs_input on THOSE — that's unrelated to the question we provided.)
@@ -85,11 +85,11 @@ def test_provided_native_select_is_filled_not_redeclined(
     job_id = "JOB-SEL-PROVIDED"
     _seed(monkeypatch, tmp_path, job_id, [
         {"q": "Years of simulation experience?",
-         "kind": "select", "status": "answered", "answered_by": "sam",
+         "kind": "select", "status": "answered", "answered_by": "user",
          "value": "5+ years", "reason": "", "review_findings": []},
         # The language checkbox-group also provided so the form fully clears to the brink.
         {"q": "Language Skill(s) (check all that apply)",
-         "kind": "checkbox_group", "status": "answered", "answered_by": "sam",
+         "kind": "checkbox_group", "status": "answered", "answered_by": "user",
          "value": "English (ENG)", "reason": "", "review_findings": []},
     ])
     job = {"id": job_id, "company": "Acme", "title": "Sim Engineer",
@@ -105,11 +105,11 @@ def test_provided_native_select_is_filled_not_redeclined(
     sel = next(g for q, g in gens.items() if "simulation experience" in q.lower())
     assert sel["status"] == "answered"
     assert sel["value"] == "5+ years"
-    assert sel.get("answered_by") == "sam"
+    assert sel.get("answered_by") == "user"
     grp = next(g for q, g in gens.items() if "language skill" in q.lower())
     assert grp["status"] == "answered"
     assert grp["values"] == ["English (ENG)"]
-    assert grp.get("answered_by") == "sam"
+    assert grp.get("answered_by") == "user"
     # THE FIX: neither provided custom question re-declined or re-escalated — both consumed
     # the user's answer and drove the live widgets. (This fixture has no file input, so the card
     # still carries the pre-existing "Resume (did not attach)" blocker — unrelated to the fix.)
@@ -127,7 +127,7 @@ def test_provided_value_that_fails_to_drive_is_fill_error(
         # "17 years" is not one of the <select> options (0-2 / 3-5 / 5+). select_option(label=...)
         # raises -> the path must record fill_error, never answered (live-dom rule).
         {"q": "Years of simulation experience?",
-         "kind": "select", "status": "answered", "answered_by": "sam",
+         "kind": "select", "status": "answered", "answered_by": "user",
          "value": "17 years", "reason": "", "review_findings": []},
     ])
     job = {"id": job_id, "company": "Acme", "title": "Sim Engineer",
@@ -169,5 +169,5 @@ def test_no_provided_answer_declines_as_before(
     sel = next(g for q, g in gens.items() if "simulation experience" in q.lower())
     assert sel["status"] == "declined"
     assert "value" not in sel or not sel.get("value")
-    assert sel.get("answered_by") != "sam"
+    assert sel.get("answered_by") != "user"
     assert out.status == "needs_input"

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Bug #3 — cli.main runs the URL-liveness pre-flight BEFORE the expensive tailor step on --live.
 
-  (a) unambiguous-closed posting -> status needs_sam, and ensure_tailored_package is NEVER called
+  (a) unambiguous-closed posting -> status needs_you, and ensure_tailored_package is NEVER called
       (the whole point: don't burn ~5 min + 2 claude -p calls tailoring a dead posting).
   (b) a live 200 -> proceeds past the pre-flight into ensure_tailored_package (tailor runs).
   (c) a network error during the pre-flight -> proceeds (fail-open): tailoring still runs.
@@ -65,7 +65,7 @@ def test_closed_posting_halts_before_tailor(monkeypatch, tmp_path):
     state, recorded = _wire(monkeypatch, tmp_path, closed=True)
     rc = cli.main(["--job", "JOB-238", "--live", "--answer"])
     assert state["tailored"] is False          # the expensive tailor step NEVER ran
-    assert recorded.get("status") == "needs_sam"
+    assert recorded.get("status") == "needs_you"
     assert "posting closed" in (recorded.get("note") or "").lower()
     assert rc == 2
 

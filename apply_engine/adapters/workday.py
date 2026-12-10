@@ -310,7 +310,7 @@ class WorkdayAdapter(FormAdapterBase):
         from .. import config
         try:
             data = json.loads(
-                (config.PKG_DIR / "applicant_credentials.json").read_text(encoding="utf-8"))
+                config.user_file("applicant_credentials.json", config.PKG_DIR / "applicant_credentials.json").read_text(encoding="utf-8"))
         except Exception:
             return None
         return _match_tenant_creds(data, urlparse(page.url).hostname or "")
@@ -457,9 +457,11 @@ class WorkdayAdapter(FormAdapterBase):
         import json
         from urllib.parse import urlparse
         from .. import config
-        path = config.PKG_DIR / "applicant_credentials.json"
-        try:
-            existing = json.loads(path.read_text(encoding="utf-8"))
+        path = config.USER_DIR / "applicant_credentials.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        try:  # merge with whatever is stored now (including an older install's file)
+            existing = json.loads(config.user_file(
+                "applicant_credentials.json", config.PKG_DIR / "applicant_credentials.json").read_text(encoding="utf-8"))
         except Exception:
             existing = {}
         host = urlparse(page.url).hostname or ""
@@ -673,10 +675,12 @@ class WorkdayAdapter(FormAdapterBase):
 
     # ---- Voluntary Disclosures / Self Identify ----
     def _disclosures(self, page, profile: dict) -> None:
+        # Veteran status comes from the user's own profile; with nothing stated, decline.
+        vet = str(((profile or {}).get("self_id") or {}).get("veteran") or "").strip()
+        vet_prefs = ([vet] if vet else []) + ["wish to answer", "Decline", "not to"]
         eeo = [
             ("personalInfoUS--gender", ["wish to answer", "Decline", "not to"]),
-            ("personalInfoUS--veteranStatus", ["not a protected", "not a veteran",
-                                               "wish to answer", "Decline"]),
+            ("personalInfoUS--veteranStatus", vet_prefs),
             ("personalInfoUS--ethnicity", ["wish to answer", "Decline", "not to"]),
             ("personalInfoUS--hispanicOrLatino", ["wish to answer", "Decline", "No"]),
             ("selfIdentifiedDisabilityData--disabilityForm", ["English"]),  # language
@@ -746,7 +750,7 @@ class WorkdayAdapter(FormAdapterBase):
         predicate) on it — this method only EXTRACTS the answer text, it does not judge it.
 
         Returns the question+answer snippet, or None if no such text is present (which the
-        caller treats as ambiguous -> needs_sam, the fail-safe). The window is kept tight
+        caller treats as ambiguous -> needs_you, the fail-safe). The window is kept tight
         (the question line plus its immediate answer) so unrelated downstream copy can't leak
         a stray token into the predicate."""
         try:

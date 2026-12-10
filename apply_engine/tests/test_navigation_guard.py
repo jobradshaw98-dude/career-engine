@@ -22,7 +22,7 @@ def test_empty_posting_is_not_ready_to_submit(fixture_server, answers, tmp_path)
            "url": f"{fixture_server}/empty_form.html"}
     out = apply_to_job(job=job, answers=answers, runs_root=tmp_path / "runs",
                        profile_dir=tmp_path / "p", headless=True, dry_run=True)
-    assert out.status == "needs_sam"
+    assert out.status == "needs_you"
     # zero-fields halt now carries a PRECISE outcome label (closed / homepage_no_link /
     # unsupported_ats / form_not_found) instead of the old vague "no fillable fields" string.
     assert out.outcome in ("homepage_no_link", "unsupported_ats", "closed", "form_not_found")
@@ -44,12 +44,12 @@ def test_go_to_form_clicks_apply_then_fills(fixture_server, answers, tmp_path):
 def test_newsletter_page_is_not_an_application(fixture_server, answers, tmp_path):
     """A careers page whose only field is a newsletter email box must NOT pass as a staged
     application (the CommerceIQ/Getinge bug: filled `email` only -> ready_to_submit). It must
-    halt as needs_sam with outcome 'not_an_application'."""
+    halt as needs_you with outcome 'not_an_application'."""
     job = {"id": "JOB-NL", "company": "Acme", "title": "Eng",
            "url": f"{fixture_server}/newsletter_page.html"}
     out = apply_to_job(job=job, answers=answers, runs_root=tmp_path / "runs",
                        profile_dir=tmp_path / "p", headless=True, dry_run=True)
-    assert out.status == "needs_sam"
+    assert out.status == "needs_you"
     assert out.outcome == "not_an_application"
     assert out.status != "ready_to_submit"
     # and it must NOT claim a resume was attached (no resume field on the page)

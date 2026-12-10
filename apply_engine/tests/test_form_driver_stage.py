@@ -14,7 +14,7 @@ def _valid_kwargs(**over):
         staged_at="2026-06-20T12:00:00",
         filled_fields=["step1: country=US"],
         custom_qs=[{"q": "Desired salary", "kind": "text", "status": "answered",
-                    "reason": "", "value": "125000", "answered_by": "sam"}],
+                    "reason": "", "value": "125000", "answered_by": "user"}],
         work_auth=[{"q": "Authorized?", "field": "authorized_no_sponsorship", "answer": "Yes"}],
         uploaded_docs=[{"doc": "resume", "path": "C:/x/APPLICANT_Resume.pdf",
                         "name": "APPLICANT_Resume.pdf"}],
@@ -32,7 +32,7 @@ def test_build_record_valid_shapes():
     for key in ("custom_qs", "work_auth", "uploaded_docs"):
         assert all(isinstance(x, dict) for x in rec[key])
     # extra caller keys are preserved, not dropped
-    assert rec["custom_qs"][0]["answered_by"] == "sam"
+    assert rec["custom_qs"][0]["answered_by"] == "user"
 
 
 def test_filled_fields_stay_strings():

@@ -30,9 +30,9 @@ def _server_qkey(s):
 # ANSWERABLE tier: a fact/value only the user has. ESCALATE tier: needs perception/improvisation.
 _TABLE = [
     # category               tier         target_kind   has_question
-    ("work_auth",            "answerable", "needs_sam", True),
-    ("missing_value",        "answerable", "needs_sam", True),
-    ("city",                 "answerable", "needs_sam", True),
+    ("work_auth",            "answerable", "needs_you", True),
+    ("missing_value",        "answerable", "needs_you", True),
+    ("city",                 "answerable", "needs_you", True),
     ("screening_yesno",      "answerable", "custom_q",     True),
     ("calibration_unfixable","answerable", "custom_q",     True),
     ("unverifiable_claim",   "answerable", "custom_q",     True),
@@ -50,7 +50,7 @@ _TS = "2026-06-11T20:14:03-07:00"
 def test_classify_halt_tier_category_target(category, tier, target_kind, has_q):
     """Each §4 category yields the right tier + answer_target.kind. Answerable carries a real
     question + a qkey that maps back; escalate carries none + empty qkey."""
-    out = JobOutcome(job_id="JOB-77", status="needs_sam",
+    out = JobOutcome(job_id="JOB-77", status="needs_you",
                      halt_reason=f"halt for {category}")
     q = "Are you authorized to work in the US?" if has_q else ""
     blk = classify_halt(out, None, _Ctx(), category=category, halt_ts=_TS,
@@ -78,7 +78,7 @@ def test_failed_widget_set_is_always_escalate():
     """LIVE-DOM RULE (feedback_apply_engine_live_dom_and_empty_guard): a widget the engine could
     not drive is unknown_widget -> escalate, NEVER answerable. A value the user types can't fix a
     DOM the engine can't drive."""
-    out = JobOutcome(job_id="JOB-5", status="needs_sam",
+    out = JobOutcome(job_id="JOB-5", status="needs_you",
                      halt_reason="could not set work-auth answer (authorized=Yes) on the form")
     blk = classify_halt(out, None, _Ctx(), category="unknown_widget", halt_ts=_TS,
                         code_source="orchestrator.py:384")
@@ -92,7 +92,7 @@ def test_failed_widget_set_is_always_escalate():
 def test_id_is_deterministic_from_job_and_timestamp():
     """id derives from job_id + the halt datetime digits (tz offset stripped) — NOT a fresh
     random — so it is stable across re-derivation and testable."""
-    out = JobOutcome(job_id="JOB-210", status="needs_sam", halt_reason="x")
+    out = JobOutcome(job_id="JOB-210", status="needs_you", halt_reason="x")
     a = classify_halt(out, None, _Ctx(), category="captcha", halt_ts=_TS, code_source="x")
     b = classify_halt(out, None, _Ctx(), category="captcha", halt_ts=_TS, code_source="x")
     assert a["id"] == b["id"] == "blk_JOB-210_20260611201403"
@@ -117,9 +117,9 @@ def test_qkey_matches_provide_answer_route_normalization():
 
 def test_build_record_carries_the_blocker():
     """build_record must put human_blocker on the flat manifest record, and the existing
-    needs_sam / halt_reason / outcome fields stay untouched (backward-compat)."""
-    out = JobOutcome(job_id="JOB-210", status="needs_sam",
-                     halt_reason="work-auth question needs Sam: country of citizenship?")
+    needs_you / halt_reason / outcome fields stay untouched (backward-compat)."""
+    out = JobOutcome(job_id="JOB-210", status="needs_you",
+                     halt_reason="work-auth question needs the user: country of citizenship?")
     blk = classify_halt(out, None, _Ctx(), category="work_auth", halt_ts=_TS,
                         question="What is your country of citizenship?",
                         options=["Yes", "No"], free_text_ok=True,
@@ -130,8 +130,8 @@ def test_build_record_carries_the_blocker():
     assert rec["human_blocker"] == blk
     # existing fields untouched
     assert rec["halt_reason"] == out.halt_reason
-    assert rec["needs_sam"] == [out.halt_reason]  # work-auth halt surfaces as a needs_sam row
-    assert rec["status"] == "needs_sam"
+    assert rec["needs_you"] == [out.halt_reason]  # work-auth halt surfaces as a needs_you row
+    assert rec["status"] == "needs_you"
 
 
 def test_old_style_record_with_no_blocker_builds_and_fails_closed_without_audit():
@@ -139,15 +139,15 @@ def test_old_style_record_with_no_blocker_builds_and_fails_closed_without_audit(
     build_record still maps a no-human_blocker outcome (human_blocker=None) — that key is ignored by
     recompute_status. But build_record stamps NO `audit`, so under the 2026-06-22 reviewer fix a
     record whose deterministic gate never ran does NOT stay ready_to_submit — recompute downgrades
-    it to needs_sam until the gate runs and stamps gate_blocks: 0."""
+    it to needs_you until the gate runs and stamps gate_blocks: 0."""
     out = JobOutcome(job_id="JOB-CLEAN", status="ready_to_submit", submitted=False)
     rec = build_record(out, {"id": "JOB-CLEAN", "company": "X", "title": "Y"}, "ts")
     assert rec["human_blocker"] is None
     # No audit stamp -> fail-closed -> downgraded (gate never ran).
-    assert recompute_status(rec) == "needs_sam"
+    assert recompute_status(rec) == "needs_you"
     # A record literally missing the audit key (legacy on-disk shape) also fails closed.
     legacy = {"job_id": "JOB-OLD", "status": "ready_to_submit", "submitted": False}
-    assert recompute_status(legacy) == "needs_sam"
+    assert recompute_status(legacy) == "needs_you"
     # But once the deterministic gate has run clean (gate_blocks: 0), it recomputes to ready.
     rec["audit"] = {"gate_blocks": 0}
     assert recompute_status(rec) == "ready_to_submit"
@@ -175,12 +175,12 @@ def test_orchestrator_wires_blocker_on_citizenship_halt(fixture_server, tmp_path
     outcome = apply_to_job(job=job, answers=answers, runs_root=tmp_path / "runs",
                            profile_dir=tmp_path / "prof", headless=True, dry_run=True,
                            ats_override="greenhouse")
-    assert outcome.status == "needs_sam"
+    assert outcome.status == "needs_you"
     blk = outcome.human_blocker
     assert isinstance(blk, dict)
     assert blk["tier"] == "answerable"
     assert blk["category"] == "work_auth"
-    assert blk["answer_target"]["kind"] == "needs_sam"
+    assert blk["answer_target"]["kind"] == "needs_you"
     assert blk["answer_target"]["qkey"] == _server_qkey("What is your country of citizenship?")
     assert blk["id"].startswith("blk_JOB-CIT_")
     # the halt screenshot basename was resolved from the run dir

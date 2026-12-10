@@ -38,7 +38,7 @@ _ALLOWED_WORK_AUTH = {
     "authorized_no_sponsorship": "yes",
 }
 
-_NOT_REVIEW_READY = {"needs_input", "needs_sam", "error"}
+_NOT_REVIEW_READY = {"needs_input", "needs_you", "error"}
 
 
 # Fields stored in the `work_auth` list that are NOT sponsorship/authorization questions and
@@ -87,7 +87,7 @@ def _had_unanswered_work_auth(record: dict) -> bool:
     orchestrator fills with the literal question text on a work-auth HALT. We refuse if any
     of those reasons classifies as a real work-auth question — a work-auth question slipped
     through to the user means it was never given a no-red-flag answer."""
-    reasons = list(record.get("needs_sam") or [])
+    reasons = list(record.get("needs_you") or [])
     halt = record.get("halt_reason") or ""
     if halt:
         reasons.append(halt)
@@ -133,7 +133,7 @@ def can_submit(record: dict) -> Tuple[bool, str]:
     if status in _NOT_REVIEW_READY:
         return False, f"status is {status!r}, not review-ready"
 
-    unfilled = list(record.get("unfilled_required") or record.get("needs_sam") or [])
+    unfilled = list(record.get("unfilled_required") or record.get("needs_you") or [])
     if unfilled:
         return False, f"{len(unfilled)} required field(s) still need the user: " \
                       + "; ".join(str(u) for u in unfilled[:8])

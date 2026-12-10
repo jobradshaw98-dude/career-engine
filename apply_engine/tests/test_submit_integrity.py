@@ -81,7 +81,7 @@ def _valid_record(paths, **over):
         "work_auth": [{"field": "sponsor", "answer": "No"}],
         "custom_qs": [],
         "unfilled_required": [],
-        "needs_sam": [],
+        "needs_you": [],
         "audit": {"verdict": "PASS", "judge_ran": True, "findings": []},
         "quality_audit": {"verdict": "PASS", "judge_ran": True},
     }

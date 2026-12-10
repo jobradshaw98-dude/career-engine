@@ -11,12 +11,12 @@ explicitly told to stay within the FACTS.
     python -m apply_engine.regen_answer JOB-131 --question "..." --revert
     python -m apply_engine.regen_answer JOB-216 --question "..." --provide "Yes"
 
---provide writes the user's OWN words onto the question (status=answered, answered_by=sam).
+--provide writes the user's OWN words onto the question (status=answered, answered_by=user).
 It runs NO LLM and NO accuracy gate — the user's answer is final. It also prunes the matching
-item out of the record's top-level needs_sam list so the card's "Still needs you" count
+item out of the record's top-level needs_you list so the card's "Still needs you" count
 drops. A --provide answer deliberately leaves edit_request empty so it never trips the
 "edited — needs a fresh accuracy review" submit block (that block is only for AI rewrites).
-When the question exists ONLY in needs_sam (no staged custom_q widget), --provide CREATES
+When the question exists ONLY in needs_you (no staged custom_q widget), --provide CREATES
 a custom_q so finish.replay deterministically re-types the answer into the live form.
 
 edit_request now means "edit IN FLIGHT" (set by the dashboard when it launches an LLM regen,
@@ -69,7 +69,7 @@ def _merge_write(manifest, job_id, mutate_fn, qkey=None):
          (by normalized question key) on the FRESH objects,
       3. hand them to `mutate_fn(fresh_app, fresh_target)` which applies ONLY this run's delta
          (set fields, APPEND its one history row to the fresh list — never replace the list, a
-         concurrent edit to a SIBLING question may have appended too), prunes needs_sam on
+         concurrent edit to a SIBLING question may have appended too), prunes needs_you on
          the fresh record, and may recompute status,
       4. atomic-write (tmp + replace) and release the lock.
 
@@ -141,18 +141,18 @@ def _ledger_answer(app, question, entry):
 
 
 def _norm(s):
-    """Loose normalization for matching a question against a needs_sam free-text item:
+    """Loose normalization for matching a question against a needs_you free-text item:
     lowercase, strip a trailing required asterisk, collapse whitespace. Used only for the
-    needs_sam substring prune — the custom_q match still uses the strict _qkey."""
+    needs_you substring prune — the custom_q match still uses the strict _qkey."""
     t = (s or "").replace("*", " ").lower()
     return " ".join(t.split())
 
 
-def _match_needs_sam(app, question):
-    """Return the FULL text of the first needs_sam item that refers to `question`
+def _match_needs_you(app, question):
+    """Return the FULL text of the first needs_you item that refers to `question`
     (normalized exact OR substring either direction), or None. Read-only — does not mutate.
     Used to recover the exact item text so a created custom_q stores the live-widget label."""
-    items = app.get("needs_sam")
+    items = app.get("needs_you")
     if not isinstance(items, list) or not items:
         return None
     qn = _norm(question)
@@ -165,10 +165,10 @@ def _match_needs_sam(app, question):
     return None
 
 
-def _prune_needs_sam(app, question):
-    """Drop any needs_sam entry that refers to `question` (normalized exact OR substring
-    either direction). Returns the count removed. Mutates app['needs_sam'] in place."""
-    items = app.get("needs_sam")
+def _prune_needs_you(app, question):
+    """Drop any needs_you entry that refers to `question` (normalized exact OR substring
+    either direction). Returns the count removed. Mutates app['needs_you'] in place."""
+    items = app.get("needs_you")
     if not isinstance(items, list) or not items:
         return 0
     qn = _norm(question)
@@ -183,7 +183,7 @@ def _prune_needs_sam(app, question):
             continue
         kept.append(it)
     if removed:
-        app["needs_sam"] = kept
+        app["needs_you"] = kept
     return removed
 
 
@@ -195,13 +195,13 @@ def _is_multi_kind(kind):
 
 def _do_provide(manifest, job_id, target, question, text):
     """Write the user's OWN answer: value/values + status=answered, clear the AI-review machinery
-    (reason/review_findings), stamp answered_by=sam, append a 'provided' edit_history row,
-    prune the matching needs_sam item, MERGE-WRITE. NO LLM, NO gate.
+    (reason/review_findings), stamp answered_by=user, append a 'provided' edit_history row,
+    prune the matching needs_you item, MERGE-WRITE. NO LLM, NO gate.
 
     MERGE-SAFE (Part 2): all mutation happens inside `_merge_write` on the FRESHLY re-read record
     and custom_q, so a concurrent edit to a sibling question of the same job is never clobbered.
     `target` from the caller's initial load is used ONLY to decide the multi-kind shape and the
-    needs_sam-only branch; the actual writes go onto the fresh objects.
+    needs_you-only branch; the actual writes go onto the fresh objects.
 
     edit_request is deliberately NOT set: the server submit gate blocks any custom_q carrying
     an edit_request (an AI rewrite awaiting re-review). the user's own words need no re-review,
@@ -229,7 +229,7 @@ def _do_provide(manifest, job_id, target, question, text):
             fresh_target["status"] = "answered"
             fresh_target["reason"] = ""
             fresh_target["review_findings"] = []
-            fresh_target["answered_by"] = "sam"
+            fresh_target["answered_by"] = "user"
             # Never carry an edit_request on a user-provided answer (see docstring).
             fresh_target["edit_request"] = ""
             # APPEND to the fresh list — never replace it; a concurrent sibling edit may have
@@ -243,13 +243,13 @@ def _do_provide(manifest, job_id, target, question, text):
             })
             _ledger_answer(fresh_app, question, fresh_target["edit_history"][-1])
 
-        # needs_sam-ONLY item (no staged custom_q widget): CREATE a real custom_q so the
+        # needs_you-ONLY item (no staged custom_q widget): CREATE a real custom_q so the
         # deterministic finish.replay path will re-type the user's answer into the live form.
-        # The created entry stores the FULL needs_sam item text as `q` so
+        # The created entry stores the FULL needs_you item text as `q` so
         # finish.match_custom_entry matches it to the live widget by normalized label.
         created = None
         if fresh_target is None:
-            item_text = _match_needs_sam(fresh_app, question)
+            item_text = _match_needs_you(fresh_app, question)
             if item_text is not None:
                 value = text
                 ck = "yesno" if text.strip().lower() in ("yes", "no") else "short_text"
@@ -258,7 +258,7 @@ def _do_provide(manifest, job_id, target, question, text):
                     "kind": ck,
                     "value": value,
                     "status": "answered",
-                    "answered_by": "sam",
+                    "answered_by": "user",
                     "reason": "",
                     "review_findings": [],
                     "edit_request": "",
@@ -273,8 +273,8 @@ def _do_provide(manifest, job_id, target, question, text):
                 fresh_app.setdefault("custom_qs", []).append(created)
                 _ledger_answer(fresh_app, question, created["edit_history"][-1])
 
-        # Prune the matching needs_sam item whether or not a custom_q matched.
-        pruned = _prune_needs_sam(fresh_app, question)
+        # Prune the matching needs_you item whether or not a custom_q matched.
+        pruned = _prune_needs_you(fresh_app, question)
 
         if fresh_target is None and created is None and pruned == 0:
             return ("notfound", 0)
@@ -286,7 +286,7 @@ def _do_provide(manifest, job_id, target, question, text):
             fresh_app["status"] = new_status
 
         where = "custom_q" if fresh_target is not None else (
-            "needs_sam -> created custom_q" if created is not None else "needs_sam only")
+            "needs_you -> created custom_q" if created is not None else "needs_you only")
         return (where, pruned)
 
     where, pruned = _merge_write(manifest, job_id, _mutate, qkey=qkey)
@@ -296,7 +296,7 @@ def _do_provide(manifest, job_id, target, question, text):
     if where == "notfound":
         print("question not found on this application")
         return 2
-    print(f"provided answer for {question[:50]!r} ({where}); needs_sam pruned={pruned}")
+    print(f"provided answer for {question[:50]!r} ({where}); needs_you pruned={pruned}")
     return 0
 
 
@@ -607,7 +607,7 @@ def _run(args):
     qk = _qkey(args.question)
     target = next((q for q in cqs if _qkey(q.get("q", "")) == qk), None)
 
-    # --provide tolerates a needs_sam-only question (no staged custom_q widget): it still
+    # --provide tolerates a needs_you-only question (no staged custom_q widget): it still
     # prunes the callout item. Every other mode requires a real custom_q to act on.
     if args.provide is not None:
         return _do_provide(manifest, args.job_id, target, args.question, args.provide.strip())

@@ -27,7 +27,7 @@ def test_build_record_ready_to_submit_maps_core_fields():
     assert rec["run_dir"] == "/runs/JOB-1_run"
     assert rec["filled_fields"] == ["first_name", "last_name", "email"]
     assert rec["work_auth"] == [{"field": "sponsor", "q": "Require sponsorship?", "answer": "No"}]
-    assert rec["needs_sam"] == []
+    assert rec["needs_you"] == []
     assert rec["staged_at"] == "2026-06-02T09:00:00"
 
 
@@ -56,15 +56,15 @@ def test_build_record_missing_run_dir_gives_empty_preview():
     assert rec["preview_png"] == ""
 
 
-def test_build_record_needs_sam_assembled_from_unfilled_and_halt():
+def test_build_record_needs_you_assembled_from_unfilled_and_halt():
     out = JobOutcome(
         job_id="JOB-1", status="needs_input",
         unfilled_required=["Cover letter", "Relocation?"],
-        halt_reason="required fields still need Sam: Cover letter; Relocation?",
+        halt_reason="required fields still need the user: Cover letter; Relocation?",
     )
     rec = build_record(out, _job(), staged_at="t")
-    assert "Cover letter" in rec["needs_sam"]
-    assert "Relocation?" in rec["needs_sam"]
+    assert "Cover letter" in rec["needs_you"]
+    assert "Relocation?" in rec["needs_you"]
     assert rec["halt_reason"].startswith("required fields")
 
 
@@ -123,7 +123,7 @@ def test_build_record_empty_outcome_safe():
     assert rec["ats"] == ""
     assert rec["url"] == ""
     assert rec["filled_fields"] == []
-    assert rec["needs_sam"] == []
+    assert rec["needs_you"] == []
 
 
 def test_build_record_ats_falls_back_to_url_detection():

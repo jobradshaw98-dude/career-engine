@@ -62,8 +62,30 @@ def _default_fetch_jd(url: str):
     return None
 
 
+MIN_SUPPLIED_JD_CHARS = 300
+
+
+def _supplied_jd_ok(job: dict) -> bool:
+    """A description the person pasted in themselves (`add-job --jd-file`) is trusted as the
+    full posting: no URL or length-padding check, just enough text to score and tailor from."""
+    return bool(job.get("jd_supplied")) and len((job.get("jd_text") or "").strip()) >= MIN_SUPPLIED_JD_CHARS
+
+
+def hold_reason(job: dict) -> str:
+    if job.get("jd_supplied") and not _supplied_jd_ok(job):
+        return f"pasted job description is under {MIN_SUPPLIED_JD_CHARS} characters"
+    try:
+        _ok, reason = _enrichment.enrichment_status(job)
+    except Exception as e:  # noqa: BLE001
+        return f"could not check ({type(e).__name__})"
+    return reason or "not ready"
+
+
 def _enrichment_ok(job: dict) -> bool:
-    """The deterministic stageability gate (full JD + specific posting URL)."""
+    """The deterministic stageability gate (full JD + specific posting URL), or a description
+    the person supplied themselves."""
+    if _supplied_jd_ok(job):
+        return True
     try:
         ok, _ = _enrichment.enrichment_status(job)
         return bool(ok)
@@ -95,19 +117,15 @@ def _load_rubric() -> str:
 
 
 def _default_score(job: dict) -> dict:
-    """Score a job against the fit rubric via `claude -p`. Returns
-    {"fit_score": int|None, "reason": str}. Plan-quota only; NO metered-API fallback.
+    """Score a job against the fit rubric on the active AI backend. Returns
+    {"fit_score": int|None, "reason": str}. Raises if no backend is available.
 
     Injectable — tests pass a stub `score=` and this never runs."""
-    import shutil
-    import subprocess
-
-    cli = shutil.which("claude")
-    if not cli:
-        raise RuntimeError(
-            "Claude Code CLI ('claude') not found on PATH. Fit scoring runs on the "
-            "plan via `claude -p`; refusing to fall back to a metered API. "
-            "Inject a `score=` callable for offline/test use.")
+    from .. import backends
+    try:
+        backends.require()
+    except backends.LLMUnavailable as e:
+        raise RuntimeError(f"{e}\nOr inject a `score=` callable for offline/test use.") from e
     rubric = _load_rubric()
     prompt = (
         f"# FIT RUBRIC (the ONLY basis for scoring)\n{rubric}\n\n"
@@ -117,16 +135,9 @@ def _default_score(job: dict) -> dict:
         f"## Job description\n{str(job.get('jd_text') or '')}\n\n"
         "Score this posting against the rubric and return the JSON.")
     try:
-        r = subprocess.run(
-            [cli, "-p", "--output-format", "text", "--model", "sonnet",
-             "--strict-mcp-config", "--append-system-prompt", _FIT_SYSTEM],
-            input=prompt, capture_output=True, text=True,
-            encoding="utf-8", errors="replace", timeout=420,
-        )
-    except Exception as e:  # noqa: BLE001
-        raise RuntimeError(f"claude -p fit-score call failed ({type(e).__name__}: {e}); "
-                           "not falling back to the API.") from e
-    out = (r.stdout or "").strip()
+        out = backends.complete(prompt, model="sonnet", system=_FIT_SYSTEM, timeout=420)
+    except backends.LLMUnavailable as e:
+        raise RuntimeError(f"fit-score call failed: {e}") from e
     return _parse_score(out)
 
 
@@ -211,6 +222,7 @@ def qualify_one(h: dict, jobs: list[dict], *, resolve_url=_default_resolve_url,
             h["jd_text"] = jd
     # 3. enrichment gate (deterministic stageability)
     if not enrich_ok(h):
+        h["hold_reason"] = hold_reason(h)
         h["attempts"] = int(h.get("attempts", 0)) + 1
         dead = h["attempts"] >= MAX_ATTEMPTS and not (h.get("url") or "").strip()
         return ("prune" if dead else "hold"), None
@@ -262,18 +274,26 @@ def run_qualify(cap: int = 25, dry_run: bool = False, *,
             continue
         try:
             outcome, rec = qualify_one(h, jobs, **inject)
-        except Exception:  # one bad stub can't abort the whole run
+        except Exception as e:  # one bad stub can't abort the whole run
+            print(f"  error  {h.get('id', '?')} {h.get('company', '')} {h.get('title', '')}: "
+                  f"{type(e).__name__}: {e}")
             errors += 1
             kept.append(h)  # leave it in holding for a human to look at
             continue
+        label = f"{h.get('company', '')} {h.get('title', '')}".strip() or h.get("url", "")
         if outcome == "promoted":
             jobs.append(rec)
             promoted_ids.append(rec["id"])
+            print(f"  promoted {rec['id']} {label}: fit {rec.get('fit_score')} - {rec.get('fit_reason', '')}")
         elif outcome == "prune":
             pruned += 1  # dropped: not re-added to holding
+            print(f"  dropped  {h.get('id', '?')} {label}: no live posting after {h.get('attempts')} tries")
         else:  # hold
             held += 1
             kept.append(h)
+            fix = (" (paste the description: career-engine add-job --company ... --title ... "
+                   "--jd-file jd.txt)") if "description" in h.get("hold_reason", "") or "URL" in h.get("hold_reason", "") else ""
+            print(f"  held     {h.get('id', '?')} {label}: {h.get('hold_reason', '')}{fix}")
 
     # holding now = the kept ones (promoted + pruned both LEAVE holding) plus
     # everything past the cap we never touched this run.

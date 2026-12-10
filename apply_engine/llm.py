@@ -10,12 +10,12 @@ CAREER_DIR = config.PKG_DIR.parent                  # repo root
 BRIEF_CONFIG = config.ARIA_DATA / "brief_config.json"
 RESUME = config.ARIA_DATA / "master_resume.md"
 LEDGER = CAREER_DIR / "claims_ledger.md"
-VOICE = config.PKG_DIR / "voice_profile.md"         # identity + craft (style, not facts)
+VOICE = config.user_file("voice_profile.md", config.PKG_DIR / "voice_profile.md")         # identity + craft (style, not facts)
 # Capabilities + resume rules: prefer the user-supplied real file (git-ignored); fall back to the
 # committed *.example.md (the fictional demo applicant) — mirrors VOICE/voice_profile.example.md.
-CAPABILITIES = config.PKG_DIR / "capabilities.md"   # truthful Yes/No + AI-native coding framing
+CAPABILITIES = config.user_file("capabilities.md", config.PKG_DIR / "capabilities.md")   # truthful Yes/No + AI-native coding framing
 CAPABILITIES_EXAMPLE = config.PKG_DIR / "capabilities.example.md"
-RESUME_RULES_FILE = config.PKG_DIR / "resume_rules.md"  # learned resume/deck rules (/career-learn)
+RESUME_RULES_FILE = config.user_file("resume_rules.md", config.PKG_DIR / "resume_rules.md")  # learned resume/deck rules (/career-learn)
 RESUME_RULES_EXAMPLE = config.PKG_DIR / "resume_rules.example.md"
 
 
@@ -29,7 +29,7 @@ def _first_existing(*paths):
 # Identity bedrock — the unfakeable themes the applicant writes high-stakes positioning FROM.
 # User-supplied (gitignored); copy narrative.example.md → narrative.md and fill it in. Feeding it
 # FIRST is the biggest lever on whether the drafter writes from who you are vs. generic boilerplate.
-NARRATIVE = config.PKG_DIR / "narrative.md"
+NARRATIVE = config.user_file("narrative.md", config.PKG_DIR / "narrative.md")
 
 
 _WARNED_MISSING = set()
@@ -120,9 +120,8 @@ def load_facts(job: dict = None, max_chars: int = 200000, recon_brief: str = "")
     return "\n\n".join(parts)[:max_chars]
 
 
-class LLMUnavailable(RuntimeError):
-    """Raised when generation can't run on the Claude subscription. We FAIL LOUD here rather
-    than fall back to the metered Anthropic API — the user's hard rule is no surprise API spend."""
+from .backends import LLMUnavailable  # noqa: E402  (re-exported; callers import it from here)
+from . import backends  # noqa: E402
 
 
 def make_claude_llm(model: str = "sonnet"):
@@ -136,11 +135,10 @@ def make_claude_llm(model: str = "sonnet"):
     """
     import shutil
     import subprocess
+    if backends.require() != "claude":
+        # Codex / Gemini / an API / a custom command: same callable(prompt)->text contract.
+        return backends.text_fn(model)
     cli = shutil.which("claude")
-    if not cli:
-        raise LLMUnavailable(
-            "Claude Code CLI ('claude') not found on PATH. Generation runs on the plan via "
-            "`claude -p`; refusing to fall back to the metered API. Install/login Claude Code.")
 
     def _fn(prompt: str) -> str:
         # `claude -p` cold-starts (CLI spin-up + hook cascade) can push a single
@@ -159,8 +157,10 @@ def make_claude_llm(model: str = "sonnet"):
                     # hundreds of orphaned servers (the overheating leak, 2026-06-20). The agentic
                     # run_claude_agent path already passes this flag; this is the matching fix for
                     # the default single-call drafter.
+                    # --tools "" / --setting-sources "": a lean launch with none of the
+                    # user's own Claude Code hooks or instructions leaking into drafts.
                     [cli, "-p", "--output-format", "text", "--model", model,
-                     "--strict-mcp-config"],
+                     "--strict-mcp-config", "--tools", "", "--setting-sources", ""],
                     input=prompt, capture_output=True, text=True,
                     encoding="utf-8", errors="replace", timeout=420,
                 )
@@ -267,11 +267,13 @@ def run_claude_agent(prompt: str, *, model: str = "sonnet", allow_web: bool = Fa
     """
     import shutil
     import subprocess
+    _b = backends.require()
+    if _b != "claude":
+        # Non-Claude backends can't be handed Claude Code's scoped read-only tools, so the corpus
+        # is inlined into the prompt instead (bounded) and web research is reported as unavailable.
+        return backends.agent_complete(prompt, model=model, system=system, add_dirs=add_dirs,
+                                       allow_web=allow_web, timeout=timeout, backend=_b)
     cli = shutil.which("claude")
-    if not cli:
-        raise LLMUnavailable(
-            "Claude Code CLI ('claude') not found on PATH. Agents run on the plan via `claude -p`; "
-            "refusing to fall back to the metered API. Install/login Claude Code.")
     # Web tools: WebSearch (cheap — snippets) and optionally WebFetch (expensive — pulls whole
     # pages). Lean recon allows search only (allow_fetch=False) to avoid the big page-fetch cost.
     web = []
@@ -287,8 +289,9 @@ def run_claude_agent(prompt: str, *, model: str = "sonnet", allow_web: bool = Fa
             "--disallowedTools", *denied]
     for d in add_dirs:
         args += ["--add-dir", str(d)]
-    if system:
-        args += ["--append-system-prompt", system]
+    args += ["--setting-sources", ""]
+    if system:  # on stdin, not argv: cmd.exe (claude.cmd on Windows) mangles < > & | in arguments
+        prompt = f"{system}\n\n{prompt}"
     last_timeout = None
     for _attempt in range(2):  # one retry on timeout only (cold-start resilience)
         try:
@@ -348,14 +351,10 @@ def make_claude_drafter(model: str = "sonnet"):
     sharper, more voice-true answer — the reach that makes a live draft better than a blind one.
     Same plan-quota-only / no-API-fallback guarantee. Returns a callable(prompt) -> text so it slots
     into answer_gen.generate unchanged (draft + refine + critique + revise all gain corpus reach)."""
-    import shutil
     # Detect the CLI at CONSTRUCTION (like make_claude_llm) so build_hooks degrades safely to
     # escalate-every-question when `claude` is absent, rather than handing back a callable that
     # only explodes mid-run on the first question.
-    if not shutil.which("claude"):
-        raise LLMUnavailable(
-            "Claude Code CLI ('claude') not found on PATH. The agentic drafter runs on the plan "
-            "via `claude -p`; refusing to fall back to the metered API. Install/login Claude Code.")
+    backends.require()  # fail at construction if no AI backend is available
     dirs = [d for d in (_WRITING_BANK, _MEMORY_PROJECT, _MEMORY_GLOBAL) if d.exists()]
 
     def _fn(prompt: str) -> str:
@@ -396,11 +395,7 @@ def make_single_call_agent(model: str = "sonnet"):
     whole set for natural range, and reaches the corpus). Returns a callable(prompt)->text returning
     the JSON answer set; answer_gen.draft_single_call parses + gates it. CLI detected at construction
     so build_hooks degrades safely when `claude` is absent."""
-    import shutil
-    if not shutil.which("claude"):
-        raise LLMUnavailable(
-            "Claude Code CLI ('claude') not found on PATH. The single-call drafter runs on the plan "
-            "via `claude -p`; refusing to fall back to the metered API. Install/login Claude Code.")
+    backends.require()  # fail at construction if no AI backend is available
     dirs = [d for d in (_WRITING_BANK, _MEMORY_PROJECT, _MEMORY_GLOBAL) if d.exists()]
 
     def _fn(prompt: str) -> str:

@@ -19,9 +19,10 @@ from . import render
 
 HERE = Path(__file__).resolve().parent
 TEMPLATES = HERE / "templates"
-PROFILE_JSON = HERE / "profile.json"            # user-supplied (git-ignored)
+from .. import config as _config  # noqa: E402
+PROFILE_JSON = _config.user_file("profile.json", HERE / "profile.json")  # user-supplied (git-ignored)
 PROFILE_EXAMPLE = HERE.parent.parent / "examples" / "profile.example.json"
-VOICE = HERE.parent / "voice_profile.md"        # reuse the engine's voice profile if present
+VOICE = _config.user_file("voice_profile.md", HERE.parent / "voice_profile.md")        # reuse the engine's voice profile if present
 VOICE_EXAMPLE = HERE.parent / "voice_profile.example.md"
 
 
@@ -35,8 +36,9 @@ def load_profile(profile_path=None) -> dict:
     p = Path(profile_path) if profile_path else PROFILE_JSON
     if not p.exists():
         if PROFILE_EXAMPLE.exists():
-            print(f"[builder] no profile at {p}; using the bundled EXAMPLE ({PROFILE_EXAMPLE.name}). "
-                  f"Copy it to {PROFILE_JSON} and fill in your own facts.", file=sys.stderr)
+            print(f"[builder] WARNING: no profile at {p}, so these documents describe the FICTIONAL "
+                  f"sample person ({PROFILE_EXAMPLE.name}), not you. Run "
+                  f"`career-engine init --from <folder with your resume>` first.", file=sys.stderr)
             p = PROFILE_EXAMPLE
         else:
             raise FileNotFoundError(f"No profile found at {p} and no bundled example available.")

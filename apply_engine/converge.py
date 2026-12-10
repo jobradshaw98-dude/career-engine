@@ -420,8 +420,8 @@ def _quality_strict_improved(snap: dict, cur: dict) -> bool:
 # verify_ready reason string (verify_ready returns named, human-readable reasons).
 _HUMAN_ONLY_REASON_MARKERS = (
     "work-auth",            # a sponsorship/visa/geography answer only the user can confirm
-    "needs sam",         # a field the orchestrator left for the user
-    "still need sam",
+    "needs the user",         # a field the orchestrator left for the user
+    "still need the user",
     "judge was unavailable",  # degraded fabrication judge -> judge-unavailable, surface (§6 #13)
     "judge didn't run",
     "judge unavailable",
@@ -442,7 +442,7 @@ def _verify_ready_blocks(record: dict) -> Tuple[bool, str]:
 # --------------------------------------------------------------------------------------
 
 def _is_human_only_reason(ready_reason: str) -> bool:
-    """True when a verify_ready failure names a HUMAN-ONLY marker (work-auth geography, a needs-sam
+    """True when a verify_ready failure names a HUMAN-ONLY marker (work-auth geography, a needs-you
     field, or a degraded/unavailable judge). Such a stop is `blocked` — surface to the user, never
     auto-fix. Independent of whether there are routable findings (a degraded judge has none)."""
     rr = (ready_reason or "").lower()
@@ -459,12 +459,12 @@ def _is_human_only_finding(f: dict) -> bool:
     if not isinstance(f, dict):
         return False
     issue = (f.get("issue", "") or "").lower()
-    return f.get("human_only") is True or "only sam" in issue or "needs sam to confirm" in issue
+    return f.get("human_only") is True or "only the user" in issue or "needs the user to confirm" in issue
 
 
 def _partition(findings: List[dict], ready_reason: str) -> Tuple[List[dict], List[dict]]:
     """Split blocking findings into (human_only, fixable). A verify_ready reason that names a human-
-    only marker (work-auth geography, a needs-sam field, a degraded judge) makes the WHOLE round
+    only marker (work-auth geography, a needs-you field, a degraded judge) makes the WHOLE round
     human-only — the loop surfaces a blocker rather than trying to auto-fix something only the user can
     resolve. Otherwise each finding is fixable-by-removal unless explicitly flagged human_only."""
     rr = (ready_reason or "").lower()
@@ -676,7 +676,7 @@ def _build_human_blocker(job_id: str, findings: List[dict], ready_reason: str) -
         category, question = "work_auth", "A work-authorization answer needs your confirmation."
     elif "judge" in rr or "review" in rr:
         category, question = "calibration_unfixable", "The accuracy/quality judge was unavailable — re-run with the judge up."
-    elif "needs sam" in rr or "need sam" in rr:
+    elif "needs the user" in rr or "need the user" in rr:
         category, question = "missing_value", "A required field needs your input."
     else:
         category, question = "calibration_unfixable", "This needs your call — it can't be fixed without your input."
@@ -691,7 +691,7 @@ def _build_human_blocker(job_id: str, findings: List[dict], ready_reason: str) -
         "question": question,
         "options": [],
         "free_text_ok": True,
-        "answer_target": {"kind": "needs_sam", "qkey": ""},
+        "answer_target": {"kind": "needs_you", "qkey": ""},
         "screenshot": "",
         "page_state": {"url": "", "ats": "", "reached": "converge", "fields_filled": 0},
         "finding": first if isinstance(first, dict) else None,
@@ -977,7 +977,7 @@ def _run_loop(job_id, manifest_path, audit_fn, fix_fn, max_rounds, notify_fn,
                                       notify_fn, block_rounds=rnd)
 
         # ---- HUMAN-ONLY stop: verify_ready FAILS for a reason that is a fact only the user has
-        # (work-auth geography, a needs-sam field) OR a degraded/unavailable judge (§6 #13). This
+        # (work-auth geography, a needs-you field) OR a degraded/unavailable judge (§6 #13). This
         # is checked BEFORE the fixable partition AND independent of whether there are routable
         # findings — a degraded judge produces a verify_ready FAIL with NO BLOCK findings, and it must
         # still surface as `blocked`, never spin a fix or fall through to exhausted. ----

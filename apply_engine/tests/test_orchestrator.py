@@ -46,13 +46,13 @@ def test_apply_halts_on_citizenship_question(fixture_server, answers, tmp_path, 
     outcome = apply_to_job(job=job, answers=answers, runs_root=tmp_path / "runs",
                            profile_dir=tmp_path / "prof", headless=True, dry_run=True,
                            ats_override="greenhouse")
-    assert outcome.status == "needs_sam"
+    assert outcome.status == "needs_you"
     assert "citizenship" in outcome.halt_reason.lower()
 
 
 def test_apply_halts_on_geography_mismatch_work_auth(fixture_server, answers, tmp_path, monkeypatch):
     """G4: a work-AUTHORIZATION question (which for a US role would auto-answer Yes) must instead
-    HALT to needs_sam when the role is based abroad (Cresta "Australia (Remote)") — the applicant's
+    HALT to needs_you when the role is based abroad (Cresta "Australia (Remote)") — the applicant's
     authorization does not extend to Australia, so auto-Yes there is a truthfulness violation. The
     blocker is an ANSWERABLE work_auth human_blocker, never an escalate/auto-answer."""
     import apply_engine.adapters.greenhouse as gh
@@ -73,7 +73,7 @@ def test_apply_halts_on_geography_mismatch_work_auth(fixture_server, answers, tm
     outcome = apply_to_job(job=job, answers=answers, runs_root=tmp_path / "runs",
                            profile_dir=tmp_path / "prof", headless=True, dry_run=True,
                            ats_override="greenhouse")
-    assert outcome.status == "needs_sam"
+    assert outcome.status == "needs_you"
     assert "outside the us" in outcome.halt_reason.lower() or "australia" in outcome.halt_reason.lower()
     # a structured answerable work_auth blocker was stamped (Phase-1 classify_halt path)
     blk = getattr(outcome, "human_blocker", None)

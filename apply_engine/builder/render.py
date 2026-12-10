@@ -16,7 +16,10 @@ import shutil
 from pathlib import Path
 
 # pymupdf
-import fitz
+try:
+    import pymupdf as fitz  # current name
+except ImportError:  # older PyMuPDF
+    import fitz
 
 
 def _browser_candidates():

@@ -1,4 +1,4 @@
-"""CLI for the resume/cover builder: `apply-engine build ...`."""
+"""CLI for the resume/cover builder: `career-engine build ...`."""
 
 import argparse
 import sys
@@ -14,26 +14,29 @@ def _job_from_args(args) -> dict:
     """Resolve the target job from --job (jobs.json lookup) or --jd-file (raw JD text)."""
     if args.jd_file:
         jd = Path(args.jd_file).read_text(encoding="utf-8")
-        return {"id": args.job or "JD", "company": args.company or "", "title": args.title or "",
+        import re as _re
+        slug = _re.sub(r"[^A-Za-z0-9]+", "-", f"{args.company} {args.title}").strip("-") or Path(args.jd_file).stem
+        return {"id": args.job or slug, "company": args.company or "", "title": args.title or "",
                 "jd_text": jd}
     # --job path: look it up in jobs.json with the same friendly handling as the apply CLI
     try:
         job = apply_cli.find_job(config.JOBS_JSON, args.job)
     except FileNotFoundError:
         sample = config.EXAMPLES_DIR / "jobs.sample.json"
-        print(f"No jobs file found at {config.JOBS_JSON}.\n"
-              f"  cp \"{sample}\" \"{config.JOBS_JSON}\"  (or set ARIA_CORE_DATA), then add job "
-              f"{args.job}.", file=sys.stderr)
+        print(f"No jobs file found at {config.JOBS_JSON}. Run `career-engine init --from <folder>` "
+              f"first, or build from a pasted posting with --jd-file. (Sample job: {sample})",
+              file=sys.stderr)
         return None
     if not job:
-        print(f"job {args.job} not found in {config.JOBS_JSON}", file=sys.stderr)
+        print(f"job {args.job} not found in {config.JOBS_JSON}. Jobs get there through "
+              "`career-engine add-job` + `career-engine qualify run`; or use --jd-file.", file=sys.stderr)
         return None
     return job
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
-        prog="apply-engine build",
+        prog="career-engine build",
         description="Draft + render a tailored resume and/or cover letter from your profile.")
     src = ap.add_mutually_exclusive_group(required=True)
     src.add_argument("--job", help="Job id to look up in jobs.json (e.g. JOB-001)")
@@ -43,8 +46,8 @@ def main(argv=None) -> int:
     ap.add_argument("--type", choices=["resume", "cover", "both"], default="both",
                     help="Which document(s) to generate (default: both)")
     ap.add_argument("--out", default="", help="Output directory (default: ./out/<job-id>)")
-    ap.add_argument("--profile", default="", help="Path to your profile.json (default: builder/profile.json)")
-    ap.add_argument("--model", default="sonnet", help="Claude model for `claude -p` (default: sonnet)")
+    ap.add_argument("--profile", default="", help="Path to a profile.json (default: data/profile/profile.json)")
+    ap.add_argument("--model", default="sonnet", help="model name; Claude tiers (sonnet/opus/haiku) are mapped per backend (default: sonnet)")
     args = ap.parse_args(argv)
 
     job = _job_from_args(args)

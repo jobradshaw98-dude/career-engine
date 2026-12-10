@@ -120,6 +120,63 @@ def _isolate_manifest(tmp_path_factory, monkeypatch):
         pass
 
 
+_BACKEND_ENV = ("CAREER_ENGINE_LLM", "CAREER_ENGINE_MODEL", "CAREER_ENGINE_LLM_CMD",
+                "CAREER_ENGINE_BASE_URL", "CAREER_ENGINE_API_KEY", "OPENAI_API_KEY",
+                "XAI_API_KEY", "OPENROUTER_API_KEY", "ANTHROPIC_API_KEY")
+
+
+@pytest.fixture(autouse=True)
+def _isolate_backend_env(monkeypatch):
+    """A developer's own API keys / backend choice must not change which AI the tests think is
+    available (tests fake every model call; none may reach a real one)."""
+    for k in _BACKEND_ENV:
+        monkeypatch.delenv(k, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _cleared_applicant(request, monkeypatch):
+    """Most tests exercise the form-fill path for an applicant who IS authorized and needs no
+    sponsorship (the sample applicant). Tests of the profile check itself opt out with
+    @pytest.mark.real_work_auth."""
+    if "real_work_auth" in request.keywords:
+        return
+    from apply_engine import office_commitment, work_auth
+    monkeypatch.setattr(work_auth, "_applicant_cleared", lambda: True)
+    monkeypatch.setattr(office_commitment, "_applicant_open_to_office", lambda: True)
+
+
+@pytest.fixture(autouse=True)
+def _block_live_model_calls(request, monkeypatch):
+    """No test may reach a real model. The backend layer's two exits (a subprocess and an HTTP
+    request) raise here; tests that exercise a backend patch these themselves."""
+    if "llm" in request.keywords:
+        return
+    from apply_engine import backends
+
+    def _no_subprocess(*a, **k):
+        raise backends.LLMUnavailable("live model subprocess blocked in tests")
+
+    def _no_http(*a, **k):
+        raise backends.LLMUnavailable("live model HTTP call blocked in tests")
+    monkeypatch.setattr(backends, "_run", _no_subprocess)
+    monkeypatch.setattr(backends.urllib.request, "urlopen", _no_http)
+
+    # Older call sites (llm.make_claude_llm / run_claude_agent) run `claude` through
+    # subprocess.run directly. Refuse any subprocess whose program is a model CLI.
+    import os
+    import subprocess
+    real_run = subprocess.run
+    model_clis = {"claude", "codex", "gemini"}
+
+    def _guarded_run(args, *a, **k):
+        prog = args[0] if isinstance(args, (list, tuple)) and args else (args or "")
+        name = os.path.splitext(os.path.basename(str(prog)))[0].lower()
+        if name in model_clis:
+            raise backends.LLMUnavailable(f"live {name} call blocked in tests")
+        return real_run(args, *a, **k)
+    monkeypatch.setattr(subprocess, "run", _guarded_run)
+
+
 @pytest.fixture(scope="session")
 def fixture_server():
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(FIX))

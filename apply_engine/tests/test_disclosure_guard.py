@@ -25,9 +25,9 @@ from apply_engine.refresh_audit import audit_answers, audit_content_text
 from apply_engine import iterate_fix
 
 
-# The exact JOB-237 violation that motivated the guard.
-JOB237 = ("I am a Canadian citizen currently working in the United States on a TN visa, authorized "
-          "to work for engineering roles that qualify under TN status. I raise this upfront because "
+# A fictional cover-letter sentence of the kind the guard exists to block.
+JOB237 = ("I am a Brazilian citizen currently working in the United States on an H-1B visa, "
+          "authorized to work for roles that qualify under H-1B status. I raise this upfront because "
           "I value transparency with employers.")
 
 
@@ -35,13 +35,13 @@ JOB237 = ("I am a Canadian citizen currently working in the United States on a T
 
 def test_job237_sentence_blocks():
     findings = detect_immigration_disclosure(JOB237)
-    assert findings, "the JOB-237 TN-visa sentence must produce a disclosure finding"
+    assert findings, "the visa sentence must produce a disclosure finding"
     assert all(f["severity"] == "BLOCK" for f in findings)
     cats = {f["category"] for f in findings}
-    assert "visa" in cats        # "on a TN visa" / "qualify under TN"
-    assert "citizenship" in cats  # "I am a Canadian citizen"
+    assert "visa" in cats        # "on an H-1B visa"
+    assert "citizenship" in cats  # "I am a Brazilian citizen"
     # the offending span is named so the iterate loop can remove it
-    assert any("TN" in f["offending_text"] for f in findings)
+    assert any("H-1B" in f["offending_text"] for f in findings)
 
 
 @pytest.mark.parametrize("text,expect_cat", [
@@ -49,7 +49,7 @@ def test_job237_sentence_blocks():
     ("I am currently on an H-1B visa with my employer.", "visa"),
     ("I am authorized under my L-1 status.", "visa"),
     ("I am on OPT and looking for full-time roles.", "visa"),
-    ("I am a Canadian citizen.", "citizenship"),
+    ("I am a Brazilian citizen.", "citizenship"),
     ("I am a citizen of Canada.", "citizenship"),
     ("I am not a US citizen.", "citizenship"),
     ("I would require visa sponsorship.", "sponsorship"),

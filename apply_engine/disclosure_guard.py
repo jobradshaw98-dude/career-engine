@@ -20,7 +20,7 @@ WHAT IT CATCHES (first-person self-disclosure only)
     "on a ... visa".
   * green card / permanent resident / lawful permanent resident / PR status / adjustment of
     status / AOS.
-  * citizenship/nationality in a work-auth context ("I am a Canadian/<nationality> citizen",
+  * citizenship/nationality in a work-auth context ("I am a <nationality> citizen",
     "I am a citizen of ...").
   * volunteered sponsorship ("I require/need/would need sponsorship", "visa sponsorship").
   * marriage-based green-card disclosures ("marriage-based", "green card through marriage").
@@ -111,7 +111,7 @@ _GREENCARD = re.compile(
 _CITIZENSHIP = re.compile(
     r"\bI\s+am\s+(?:not\s+|currently\s+)?"
     r"(?:an?\s+)?"
-    r"(?:[A-Za-z]+\s+)?"          # optional nationality adjective, e.g. "Canadian"
+    r"(?:[A-Za-z]+\s+)?"          # optional nationality adjective
     r"citizen(?:ship)?\b"
     r"|\bI\s+am\s+a\s+citizen\s+of\b"
     r"|\bmy\s+citizenship\b"
@@ -135,7 +135,7 @@ _SPONSORSHIP = re.compile(
     re.IGNORECASE,
 )
 
-# PRIVATE marriage-based GC pathway — must NEVER appear in any external artifact.
+# Family-based immigration pathways are private and never belong in an application document.
 _MARRIAGE_GC = re.compile(
     r"\b("
     r"marriage-?based(?:\s+(?:green\s*card|adjustment|aos|petition))?|"

@@ -14,7 +14,7 @@ silently at render time (a 500 nobody notices until the page is opened). The sch
 what the deterministic engine writes (verified against a clean engine-staged record):
 
   custom_qs[i]     = {"q": str, "kind": "essay"|"text"|..., "status": "drafted"|"answered",
-                      "reason": str, "value": str, ["answered_by": "sam"]}
+                      "reason": str, "value": str, ["answered_by": "user"]}
   work_auth[i]     = {"q": str, "field": str, "answer": str}
   uploaded_docs[i] = {"doc": "resume"|"cover"|..., "path": str, "name": str}
   filled_fields    = list[str]   # plain strings ARE valid here — its renderer expects strings

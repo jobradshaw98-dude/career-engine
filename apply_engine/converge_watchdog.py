@@ -140,7 +140,7 @@ def _generic_interrupted_blocker(job_id: str, now_naive: datetime) -> dict:
 def _qkey(s: str) -> str:
     """Normalize a question string to the SAME qkey the /provide-answer route + the halt classifier
     use ("".join(alnum)[:70], lowercased) so a blocker's answer_target.qkey compares apples-to-apples
-    with the record's live custom_qs / needs_sam keys."""
+    with the record's live custom_qs / needs_you keys."""
     return "".join(ch for ch in str(s or "").lower() if ch.isalnum())[:70]
 
 
@@ -150,7 +150,7 @@ def _open_need_qkeys(record: dict) -> set:
     pruned) and must stop surfacing.
 
     Open needs come from two places (matching the answer route's validation surface):
-      * needs_sam[] — each entry is an unanswered field the orchestrator left for the user. An
+      * needs_you[] — each entry is an unanswered field the orchestrator left for the user. An
         entry is open unless it carries an answer/answered_at.
       * custom_qs[] (a.k.a. `generated`) — an UNANSWERED essay/question. An entry whose status is
         'answered' (or that carries a non-empty value/answer + answered_at) is resolved, so its key
@@ -158,7 +158,7 @@ def _open_need_qkeys(record: dict) -> set:
     """
     open_keys = set()
 
-    for n in (record.get("needs_sam") or []):
+    for n in (record.get("needs_you") or []):
         if isinstance(n, dict):
             # answered? -> resolved, not open.
             if n.get("answered_at") or (n.get("answer") or n.get("value")):
