@@ -135,6 +135,26 @@ def load_questions() -> list:
     return [q for q in json.loads(p.read_text(encoding="utf-8")) if q.get("id") not in answered]
 
 
+MAX_NEW_QUESTIONS = 15          # first run
+MAX_NEW_QUESTIONS_REFRESH = 6   # each refresh: only the most important gaps still open
+_STOP = set("""a an the and or of to in on for with at by from your you yours do does did is are was
+were be been have has had what which who whom how when where why would could should will can any
+this that these those it its as about there their them they we our us i me my if than then into
+please tell give list share describe""".split())
+
+
+def _words(text: str) -> set:
+    return {w.rstrip("s") for w in re.findall(r"[a-z0-9&$%]+", (text or "").lower())
+            if w not in _STOP and len(w) > 2}
+
+
+def _same_question(a: set, b: set) -> bool:
+    """Two questions count as the same when they share most of their meaningful words."""
+    if not a or not b:
+        return False
+    return len(a & b) / min(len(a), len(b)) >= 0.6
+
+
 def _skipped_fields(answers: dict) -> set:
     p = _questions_path()
     by_id = {q.get("id"): q for q in (json.loads(p.read_text(encoding="utf-8")) if p.exists() else [])}
@@ -150,10 +170,17 @@ def _asked_before() -> list:
 
 def _answers_markdown(answers: dict) -> str:
     lines = ["# Answers the person gave during setup", ""]
+    skipped = []
     for qid, a in answers.items():
         if a.get("skipped"):
+            skipped.append(a.get("question", ""))
             continue
         lines += [f"**Q ({qid}):** {a.get('question', '')}", f"**A:** {a.get('answer', '')}", ""]
+    if skipped:
+        lines += ["## Not answered (the person didn't know or chose not to say)",
+                  "Treat each of these as UNKNOWN: do not state, assume or commit to anything about "
+                  "them in any document, and list them under ESCALATE in the capability facts.", ""]
+        lines += [f"- {q}" for q in skipped] + [""]
     return "\n".join(lines)
 
 
@@ -220,6 +247,11 @@ def record_answer(qid: str, answer: str, skip: bool = False) -> str:
 # --------------------------------------------------------------------------------------------
 # the build
 # --------------------------------------------------------------------------------------------
+# A normal step takes 2-5 minutes. A call that is still silent after 8 is almost always stuck, so
+# it is stopped and tried once more (worst case ~16 minutes, not an open-ended wait).
+INIT_STEP_TIMEOUT = 480
+
+
 class _Heartbeat:
     """Prints "still working" every 30 s during a long model call, so a person or an agent
     watching the output can tell it is alive (and doesn't start a second copy)."""
@@ -250,7 +282,7 @@ class _Heartbeat:
 def _call_json(prompt: str, system: str, label: str, llm=None) -> dict:
     def _live(p, s):
         with _Heartbeat(label):
-            return backends.complete(p, system=s, timeout=900)
+            return backends.complete(p, system=s, timeout=INIT_STEP_TIMEOUT)
     call = llm or _live
     reply = call(prompt, system)
     try:
@@ -339,15 +371,22 @@ def build(sources: str, llm=None, log=print) -> dict:
     used = [int(m.group(1)) for q in old if (m := re.fullmatch(r"q(\d+)", str(q.get("id", ""))))]
     next_n = max(used, default=0) + 1
     seen_fields = answered_fields | {q.get("field") for q in old if q.get("field")}
-    seen_text = {re.sub(r"\W+", " ", q.get("question", "")).strip().lower() for q in old}
+    seen = [_words(q.get("question", "")) for q in old]
+    cap = MAX_NEW_QUESTIONS_REFRESH if old else MAX_NEW_QUESTIONS
     questions = []
     for q in facts.get("questions") or []:
+        if len(questions) >= cap:
+            break
         if not isinstance(q, dict) or not q.get("question"):
             continue
         if q.get("field") and q["field"] in seen_fields:
             continue
-        if re.sub(r"\W+", " ", q["question"]).strip().lower() in seen_text:
+        w = _words(q["question"])
+        if any(_same_question(w, x) for x in seen):  # already asked, maybe in other words
             continue
+        seen.append(w)
+        if q.get("field"):
+            seen_fields.add(q["field"])
         questions.append({"id": f"q{next_n}", "field": q.get("field", ""),
                           "question": q["question"], "why": q.get("why", "")})
         next_n += 1

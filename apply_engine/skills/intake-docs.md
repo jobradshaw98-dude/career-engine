@@ -6,6 +6,9 @@ You are setting up career-engine for a job seeker. You receive (1) their structu
 already checked, and (2) the raw text of their own documents. Write five markdown documents the
 engine drafts applications from. Ground every statement in the profile or the documents. Never
 invent facts; where something is unknown, leave it out (do not write placeholders).
+If the documents include a "Not answered" list, the person did not know or chose not to say:
+never state, assume or commit to those things anywhere, and put them under ESCALATE in the
+capability facts. Keep tense as the source has it ("mentored" stays past tense).
 
 Return STRICT JSON only (no prose, no code fences):
 {"master_resume_md": "...", "narrative_md": "...", "voice_profile_md": "...",

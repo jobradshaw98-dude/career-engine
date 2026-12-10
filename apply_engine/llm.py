@@ -157,8 +157,10 @@ def make_claude_llm(model: str = "sonnet"):
                     # hundreds of orphaned servers (the overheating leak, 2026-06-20). The agentic
                     # run_claude_agent path already passes this flag; this is the matching fix for
                     # the default single-call drafter.
+                    # --tools "" / --setting-sources "": a lean launch with none of the
+                    # user's own Claude Code hooks or instructions leaking into drafts.
                     [cli, "-p", "--output-format", "text", "--model", model,
-                     "--strict-mcp-config"],
+                     "--strict-mcp-config", "--tools", "", "--setting-sources", ""],
                     input=prompt, capture_output=True, text=True,
                     encoding="utf-8", errors="replace", timeout=420,
                 )
@@ -287,8 +289,9 @@ def run_claude_agent(prompt: str, *, model: str = "sonnet", allow_web: bool = Fa
             "--disallowedTools", *denied]
     for d in add_dirs:
         args += ["--add-dir", str(d)]
-    if system:
-        args += ["--append-system-prompt", system]
+    args += ["--setting-sources", ""]
+    if system:  # on stdin, not argv: cmd.exe (claude.cmd on Windows) mangles < > & | in arguments
+        prompt = f"{system}\n\n{prompt}"
     last_timeout = None
     for _attempt in range(2):  # one retry on timeout only (cold-start resilience)
         try:
@@ -348,7 +351,6 @@ def make_claude_drafter(model: str = "sonnet"):
     sharper, more voice-true answer — the reach that makes a live draft better than a blind one.
     Same plan-quota-only / no-API-fallback guarantee. Returns a callable(prompt) -> text so it slots
     into answer_gen.generate unchanged (draft + refine + critique + revise all gain corpus reach)."""
-    import shutil
     # Detect the CLI at CONSTRUCTION (like make_claude_llm) so build_hooks degrades safely to
     # escalate-every-question when `claude` is absent, rather than handing back a callable that
     # only explodes mid-run on the first question.
@@ -393,7 +395,6 @@ def make_single_call_agent(model: str = "sonnet"):
     whole set for natural range, and reaches the corpus). Returns a callable(prompt)->text returning
     the JSON answer set; answer_gen.draft_single_call parses + gates it. CLI detected at construction
     so build_hooks degrades safely when `claude` is absent."""
-    import shutil
     backends.require()  # fail at construction if no AI backend is available
     dirs = [d for d in (_WRITING_BANK, _MEMORY_PROJECT, _MEMORY_GLOBAL) if d.exists()]
 

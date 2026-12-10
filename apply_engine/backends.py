@@ -28,6 +28,7 @@ import os
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import urllib.error
 import urllib.request
@@ -161,6 +162,9 @@ def _run(args, prompt: str, timeout: int, cwd=None, label: str = "") -> subproce
                                   cwd=str(cwd) if cwd else None)
         except subprocess.TimeoutExpired as e:
             last = e
+            if _ == 0:
+                print(f"  {label} gave no answer in {timeout // 60} min; trying once more.",
+                      file=sys.stderr, flush=True)
         except Exception as e:  # noqa: BLE001
             raise LLMUnavailable(f"{label} call failed ({type(e).__name__}: {e}).") from e
     raise LLMUnavailable(f"{label} timed out twice ({last}).") from last
@@ -175,11 +179,15 @@ def _need_text(out: str, r, label: str) -> str:
 
 
 def _call_claude(prompt: str, model, system: str, timeout: int) -> str:
+    # Lean launch: no tools, no MCP servers, and none of the user's own Claude Code settings or
+    # hooks (those would add their personal instructions to every draft and slow each call).
+    # The instructions go on stdin with the prompt, never as a command-line argument: on Windows
+    # `claude` is often npm's claude.cmd, and cmd.exe treats < > & | in an argument as redirects.
     args = [shutil.which("claude") or "claude", "-p", "--output-format", "text",
-            "--model", model or "sonnet", "--strict-mcp-config"]
-    if system:
-        args += ["--append-system-prompt", system]
-    r = _run(args, prompt, timeout, label="claude -p")
+            "--model", model or "sonnet", "--strict-mcp-config", "--tools", "",
+            "--setting-sources", ""]
+    full = f"{system}\n\n{prompt}" if system else prompt
+    r = _run(args, full, timeout, label="claude -p")
     return _need_text(r.stdout, r, "claude -p")
 
 

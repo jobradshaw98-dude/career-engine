@@ -1,4 +1,4 @@
-"""CLI for the resume/cover builder: `apply-engine build ...`."""
+"""CLI for the resume/cover builder: `career-engine build ...`."""
 
 import argparse
 import sys
@@ -36,7 +36,7 @@ def _job_from_args(args) -> dict:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
-        prog="apply-engine build",
+        prog="career-engine build",
         description="Draft + render a tailored resume and/or cover letter from your profile.")
     src = ap.add_mutually_exclusive_group(required=True)
     src.add_argument("--job", help="Job id to look up in jobs.json (e.g. JOB-001)")
@@ -46,7 +46,7 @@ def main(argv=None) -> int:
     ap.add_argument("--type", choices=["resume", "cover", "both"], default="both",
                     help="Which document(s) to generate (default: both)")
     ap.add_argument("--out", default="", help="Output directory (default: ./out/<job-id>)")
-    ap.add_argument("--profile", default="", help="Path to your profile.json (default: builder/profile.json)")
+    ap.add_argument("--profile", default="", help="Path to a profile.json (default: data/profile/profile.json)")
     ap.add_argument("--model", default="sonnet", help="model name; Claude tiers (sonnet/opus/haiku) are mapped per backend (default: sonnet)")
     args = ap.parse_args(argv)
 

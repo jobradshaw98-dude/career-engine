@@ -62,5 +62,8 @@ QUESTIONS
 - `field` is a dotted path into the JSON above when the answer fills one field directly
   (e.g. "applicant.phone", "profile.goals"); use "" for open questions whose answer adds new facts.
 - Order by importance. Ask at most 15. Do not ask what the documents already answer.
+- Ask each thing ONCE: one question per topic (one about location and office days, one about
+  salary, one per role's missing results). Never ask the same thing twice in different words.
+- Ask how their name is pronounced only if forms are likely to need it (non-obvious spelling).
 - The self_id defaults above are "prefer not to say" choices; ask once whether they want to
   change them, never guess.

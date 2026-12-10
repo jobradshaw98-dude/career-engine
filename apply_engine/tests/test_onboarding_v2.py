@@ -382,7 +382,8 @@ def test_skip_is_permanent_and_refresh_converges(home):
     res = setup.build("x", llm=llm, log=lambda *_: None)
     assert "QUESTIONS ALREADY ASKED" in seen[0] and "Acme dashboard" in seen[0]
     assert res["questions"] == []                       # the same two questions are not re-added
-    assert "Acme dashboard" not in (paths.intake() / "answers.md").read_text(encoding="utf-8")
+    md = (paths.intake() / "answers.md").read_text(encoding="utf-8")
+    assert "**A:**" not in md and "Not answered" in md   # a skip is listed as unknown, never as an answer
 
 
 def test_questions_skip_all(home, capsys):
@@ -432,3 +433,75 @@ def test_qualify_trusts_a_pasted_description_and_explains_holds(home, capsys):
     text = capsys.readouterr().out
     assert "promoted JOB-" in text and "fit 8" in text
     assert "held     HOLD-009" in text and "--jd-file" in text
+
+
+# ----------------------------------------------------------------------------- v2.2 fixes (round-2 test)
+WORDS = ("Mentoring", "Budget ownership", "Travel tolerance", "Team size", "Patents", "Publications",
+         "Languages spoken", "Clearance", "Startup appetite", "Hardware exposure", "Vendor management",
+         "Public speaking", "Hiring experience", "Customer calls", "Open source", "Teaching", "Awards",
+         "Volunteering", "Board roles", "Visa history")
+WORDS2 = ("Kayaking", "Chess", "Pottery", "Sailing", "Baking", "Climbing", "Running", "Painting")
+
+
+def test_reworded_duplicates_are_dropped_and_new_questions_capped(home):
+    facts = json.loads(json.dumps(FACTS))
+    facts["questions"] = [
+        {"field": "", "question": "What salary range are you targeting?"},
+        {"field": "", "question": "What is your target salary range?"},          # same, reworded
+        {"field": "", "question": "Which locations and how many office days work for you?"},
+        {"field": "", "question": "Which locations work, and how many office days would you accept?"},
+    ] + [{"field": "", "question": f"{w}?"} for w in WORDS]
+    seq = iter([json.dumps(facts), json.dumps(DOCS)])
+    res = setup.build("x", llm=lambda p, s: next(seq), log=lambda *_: None)
+    texts = [q["question"] for q in res["questions"]]
+    assert len(texts) == setup.MAX_NEW_QUESTIONS
+    assert sum("salary" in t for t in texts) == 1 and sum("office days" in t for t in texts) == 1
+    facts2 = json.loads(json.dumps(facts))
+    facts2["questions"] = [{"field": "", "question": f"{w} again?"} for w in WORDS2]
+    seq = iter([json.dumps(facts2), json.dumps(DOCS)])
+    res2 = setup.build("x", llm=lambda p, s: next(seq), log=lambda *_: None)
+    assert len(res2["questions"]) == setup.MAX_NEW_QUESTIONS_REFRESH
+
+
+def test_skipped_questions_are_listed_as_unknown_for_the_model(home):
+    seq = iter([json.dumps(FACTS), json.dumps(DOCS)])
+    setup.build("x", llm=lambda p, s: next(seq), log=lambda *_: None)
+    setup.record_answer("q2", "", skip=True)
+    md = (paths.intake() / "answers.md").read_text(encoding="utf-8")
+    assert "Not answered" in md and "UNKNOWN" in md and "Acme dashboard" in md
+
+
+def test_add_job_reads_location_from_a_pasted_posting(home, tmp_path):
+    jd = tmp_path / "jd.txt"
+    jd.write_text("Lumen - Senior Analyst (Hybrid, Columbus OH)\nWe plan networks.", encoding="utf-8")
+    assert addjob.add_job(company="Lumen", title="Analyst", jd_file=str(jd))["location"] == "Hybrid, Columbus OH"
+    jd.write_text("Senior Analyst\nLocation: Austin, TX\n", encoding="utf-8")
+    assert addjob.add_job(company="B", title="A", jd_file=str(jd))["location"] == "Austin, TX"
+    assert addjob.add_job(company="C", title="A", jd_file=str(jd), location="Remote")["location"] == "Remote"
+
+
+def test_claude_call_keeps_instructions_off_the_command_line(monkeypatch):
+    """On Windows `claude` is often claude.cmd, and cmd.exe turns < > & | in an argument into
+    redirects (a real failure: '<one sentence' became 'read from a file named one')."""
+    seen = {}
+
+    class R:
+        returncode, stdout, stderr = 0, "ok", ""
+
+    def fake_run(args, prompt, timeout, cwd=None, label=""):
+        seen["args"], seen["stdin"] = args, prompt
+        return R()
+    monkeypatch.setattr(backends, "_run", fake_run)
+    backends._call_claude("PROMPT", "sonnet", 'Return {"reason": "<one sentence> & x | y"}', 60)
+    joined = " ".join(seen["args"])
+    assert "<one" not in joined and "&" not in joined and "--append-system-prompt" not in joined
+    assert seen["stdin"].startswith('Return {"reason"') and seen["stdin"].endswith("PROMPT")
+    assert "--setting-sources" in seen["args"] and "--tools" in seen["args"]
+
+
+def test_resume_bullets_are_not_positioned_boxes():
+    """Chromium's PDF output writes position:relative/absolute boxes after all other text, which
+    detached every bullet from its role in the PDF's text layer (what screening software reads)."""
+    css = (config.PKG_DIR / "builder" / "templates" / "resume_template.html").read_text(encoding="utf-8")
+    block = css[css.index("ul.bl li {"):css.index("/* ── EDUCATION")]
+    assert "position:" not in block.replace("position: relative/absolute", "")
