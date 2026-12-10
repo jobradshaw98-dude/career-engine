@@ -3,15 +3,14 @@
 
 WHY THIS EXISTS (feedback_apply_answer_every_field, design doc §8.2 G5): the engine fills
 required + known-mapped fields, but leaves OPTIONAL free-text and EEO/self-ID widgets blank. A
-blank optional reads as a lazy autopilot submit; the user wants every application to look like he
+blank optional reads as a lazy autopilot submit; the user wants every application to look like they
 sat down and filled the whole thing. This pass runs AFTER the required-field fill and fills any
 STILL-EMPTY optional/EEO field from a stored profile.
 
 WHAT IT FILLS (only when the field is present + still empty):
-  * EEO / voluntary self-ID — gender / race / hispanic / veteran / disability. These are the user's
-    REAL, confirmed values (gender=Male, race=White, hispanic=No, veteran="not a protected
-    veteran"), disability=decline. Disclosed where the profile discloses; a decline-style option
-    otherwise. Truthful — never asserts a value the profile doesn't hold.
+  * EEO / voluntary self-ID — gender / race / hispanic / veteran / disability, from the
+    `self_id` block of the user's own applicant profile. Disclosed only where the profile
+    discloses; a decline-style option otherwise. Never asserts a value the profile doesn't hold.
   * Optional free-text patterns — name pronunciation, earliest start date, deadlines/timeline,
     additional-info (ONLY when there is no cover-letter field — otherwise it would be redundant),
     phone country.

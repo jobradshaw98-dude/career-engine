@@ -8,7 +8,7 @@ fetched, fit scored) -> **jobs.json** (worth applying to, each with an id like `
 ```bash
 career-engine add-job --url "https://boards.greenhouse.io/acme/jobs/123"
 career-engine add-job --company "Acme" --title "Data Analyst"      # no URL: qualify tries to find it
-career-engine add-job --url "<url>" --jd-file jd.txt               # if the page can't be fetched
+career-engine add-job --company "Acme" --title "Data Analyst" --jd-file jd.txt   # pasted description: always qualifies
 ```
 
 ## Scan their watchlist for new postings
@@ -29,5 +29,7 @@ career-engine qualify run
 
 For each queued posting: finds the direct application URL, fetches the full description, skips
 anything too thin to judge, scores fit 1-10 against `data/fit_rubric.md`, and promotes the keepers
-into `data/jobs.json`. Report the scores and the reason for each. If scores look wrong, the rubric
+into `data/jobs.json`. It prints one line per posting: promoted (with score and reason), held
+(with why: usually no fetchable description; fix by pasting it with `--jd-file`), or dropped
+(dead link). Report the scores and reasons to the person. If scores look wrong, the rubric
 is wrong: edit `data/fit_rubric.md` with the person (what they want, what they'd refuse) and rerun.

@@ -10,12 +10,12 @@ CAREER_DIR = config.PKG_DIR.parent                  # repo root
 BRIEF_CONFIG = config.ARIA_DATA / "brief_config.json"
 RESUME = config.ARIA_DATA / "master_resume.md"
 LEDGER = CAREER_DIR / "claims_ledger.md"
-VOICE = config.PKG_DIR / "voice_profile.md"         # identity + craft (style, not facts)
+VOICE = config.user_file("voice_profile.md", config.PKG_DIR / "voice_profile.md")         # identity + craft (style, not facts)
 # Capabilities + resume rules: prefer the user-supplied real file (git-ignored); fall back to the
 # committed *.example.md (the fictional demo applicant) — mirrors VOICE/voice_profile.example.md.
-CAPABILITIES = config.PKG_DIR / "capabilities.md"   # truthful Yes/No + AI-native coding framing
+CAPABILITIES = config.user_file("capabilities.md", config.PKG_DIR / "capabilities.md")   # truthful Yes/No + AI-native coding framing
 CAPABILITIES_EXAMPLE = config.PKG_DIR / "capabilities.example.md"
-RESUME_RULES_FILE = config.PKG_DIR / "resume_rules.md"  # learned resume/deck rules (/career-learn)
+RESUME_RULES_FILE = config.user_file("resume_rules.md", config.PKG_DIR / "resume_rules.md")  # learned resume/deck rules (/career-learn)
 RESUME_RULES_EXAMPLE = config.PKG_DIR / "resume_rules.example.md"
 
 
@@ -29,7 +29,7 @@ def _first_existing(*paths):
 # Identity bedrock — the unfakeable themes the applicant writes high-stakes positioning FROM.
 # User-supplied (gitignored); copy narrative.example.md → narrative.md and fill it in. Feeding it
 # FIRST is the biggest lever on whether the drafter writes from who you are vs. generic boilerplate.
-NARRATIVE = config.PKG_DIR / "narrative.md"
+NARRATIVE = config.user_file("narrative.md", config.PKG_DIR / "narrative.md")
 
 
 _WARNED_MISSING = set()

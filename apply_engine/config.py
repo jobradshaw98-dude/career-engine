@@ -28,4 +28,17 @@ FIT_RUBRIC = Path(os.environ.get("FIT_RUBRIC")
 RUNS_DIR = PKG_DIR / "runs"              # per-job run artifacts (git-ignored)
 PROFILE_DIR = PKG_DIR / "profile"        # dedicated bot Chrome user-data-dir (git-ignored)
 PROFILE_EXAMPLE = PKG_DIR / "applicant_profile.example.json"
-PROFILE_JSON = PKG_DIR / "applicant_profile.json"  # real PII (git-ignored)
+# Your personal files live together in <data>/profile/ (git-ignored), so one data folder is one
+# person: CAREER_ENGINE_HOME switches everything at once. Files an older install kept inside the
+# package folder are still found there if the new location is empty.
+USER_DIR = ARIA_DATA / "profile"
+
+
+def user_file(name: str, legacy: Path) -> Path:
+    new = USER_DIR / name
+    if new.exists() or not Path(legacy).exists():
+        return new
+    return Path(legacy)
+
+
+PROFILE_JSON = user_file("applicant_profile.json", PKG_DIR / "applicant_profile.json")  # real PII

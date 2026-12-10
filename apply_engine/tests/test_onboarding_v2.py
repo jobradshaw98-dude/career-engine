@@ -15,21 +15,11 @@ from apply_engine.onboard.ingest import ingest
 # ----------------------------------------------------------------------------- fixtures
 @pytest.fixture
 def home(tmp_path, monkeypatch):
-    """A fresh install: data folder + package-level personal files all under tmp."""
+    """A fresh install: one data folder holds everything personal."""
     data = tmp_path / "data"
-    pkg = tmp_path / "pkg"
-    (pkg / "builder").mkdir(parents=True)
     monkeypatch.setattr(config, "ARIA_DATA", data)
     monkeypatch.setattr(config, "HOLDING_JSON", data / "holding.json")
-    monkeypatch.setattr(config, "PROFILE_JSON", pkg / "applicant_profile.json")
-    real_files = paths.files
-
-    def _files():
-        f = real_files()
-        for k in ("profile", "narrative", "voice_profile", "capabilities"):
-            f[k] = pkg / Path(f[k]).relative_to(config.PKG_DIR)
-        return f
-    monkeypatch.setattr(paths, "files", _files)
+    monkeypatch.setattr(config, "PROFILE_JSON", data / "profile" / "applicant_profile.json")
     return tmp_path
 
 
@@ -141,7 +131,8 @@ def test_answers_apply_to_field_and_survive_refresh(home):
     res = setup.build("x", llm=lambda p, s: next(seq), log=lambda *_: None)
     assert json.loads(paths.files()["applicant"].read_text(encoding="utf-8"))["phone"] == "555-0100"
     assert all(q["field"] != "applicant.phone" for q in res["questions"])
-    assert len({q["id"] for q in res["questions"]} | {"q1"}) == len(res["questions"]) + 1  # no id reuse
+    assert res["questions"] == []  # q2 is still open and was not re-asked under a new id
+    assert [q["id"] for q in setup.load_questions()] == ["q2"]
 
 
 def test_record_answer_unknown_id(home):
@@ -151,6 +142,7 @@ def test_record_answer_unknown_id(home):
 
 def test_existing_file_is_backed_up(home):
     f = paths.files()["narrative"]
+    f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text("my own words", encoding="utf-8")
     seq = iter([json.dumps(FACTS), json.dumps(DOCS)])
     setup.build("x", llm=lambda p, s: next(seq), log=lambda *_: None)
@@ -204,6 +196,7 @@ def test_doctor_ready_after_build(home, monkeypatch):
 
 def test_doctor_flags_sample_person(home, monkeypatch):
     f = paths.files()["profile"]
+    f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps({"identity": {"name": "Sam Rivera"}, "work_history": [{}]}), encoding="utf-8")
     c = {x["name"]: x for x in doctor.run_checks()}["Profile facts"]
     assert not c["ok"] and "sample" in c["detail"]
@@ -359,3 +352,83 @@ def test_heartbeat_prints_while_waiting(capsys):
     with setup._Heartbeat("testing", every=0.05):
         time.sleep(0.2)
     assert "still testing" in capsys.readouterr().out
+
+
+
+# ----------------------------------------------------------------------------- v2.1 fixes
+def test_answer_never_overwrites_a_group_field(home):
+    facts = json.loads(json.dumps(FACTS))
+    facts["applicant"]["self_id"] = {"gender": "Decline to self-identify"}
+    facts["questions"].append({"field": "applicant.self_id", "question": "Change self-ID answers?"})
+    seq = iter([json.dumps(facts), json.dumps(DOCS)])
+    setup.build("x", llm=lambda p, s: next(seq), log=lambda *_: None)
+    qid = [q["id"] for q in setup.load_questions() if q["field"] == "applicant.self_id"][0]
+    msg = setup.record_answer(qid, "Keep prefer not to say.")
+    assert "refresh" in msg
+    app = json.loads(paths.files()["applicant"].read_text(encoding="utf-8"))
+    assert app["self_id"] == {"gender": "Decline to self-identify"}
+
+
+def test_skip_is_permanent_and_refresh_converges(home):
+    seq = iter([json.dumps(FACTS), json.dumps(DOCS)])
+    setup.build("x", llm=lambda p, s: next(seq), log=lambda *_: None)
+    assert "won't be asked" in setup.record_answer("q2", "", skip=True)
+    assert [q["id"] for q in setup.load_questions()] == ["q1"]
+    seen = []
+
+    def llm(prompt, system):
+        seen.append(prompt)
+        return json.dumps(FACTS) if len(seen) == 1 else json.dumps(DOCS)
+    res = setup.build("x", llm=llm, log=lambda *_: None)
+    assert "QUESTIONS ALREADY ASKED" in seen[0] and "Acme dashboard" in seen[0]
+    assert res["questions"] == []                       # the same two questions are not re-added
+    assert "Acme dashboard" not in (paths.intake() / "answers.md").read_text(encoding="utf-8")
+
+
+def test_questions_skip_all(home, capsys):
+    seq = iter([json.dumps(FACTS), json.dumps(DOCS)])
+    setup.build("x", llm=lambda p, s: next(seq), log=lambda *_: None)
+    assert setup.questions_main(["--skip-all"]) == 0
+    assert setup.load_questions() == []
+
+
+def test_doctor_ready_message_has_no_required_rerun(home, monkeypatch):
+    checks = [{"name": "x", "ok": True, "level": doctor.REQUIRED, "detail": "", "fix": ""},
+              {"name": "Open setup questions", "ok": False, "level": doctor.RECOMMENDED,
+               "detail": "1", "fix": "answer or skip them"}]
+    msg = doctor.next_step(checks)
+    assert msg.startswith("add a job") and "Optional improvements: answer or skip them" in msg
+
+
+def test_one_data_folder_is_one_person(home):
+    f = paths.files()
+    for k in ("profile", "applicant", "narrative", "voice_profile", "capabilities"):
+        assert paths.data() in f[k].parents, k
+
+
+def test_user_file_prefers_new_location_then_legacy(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "USER_DIR", tmp_path / "profile")
+    legacy = tmp_path / "legacy.md"
+    assert config.user_file("x.md", legacy) == tmp_path / "profile" / "x.md"
+    legacy.write_text("old", encoding="utf-8")
+    assert config.user_file("x.md", legacy) == legacy
+    (tmp_path / "profile").mkdir()
+    (tmp_path / "profile" / "x.md").write_text("new", encoding="utf-8")
+    assert config.user_file("x.md", legacy) == tmp_path / "profile" / "x.md"
+
+
+def test_qualify_trusts_a_pasted_description_and_explains_holds(home, capsys):
+    from apply_engine.qualify import qualify as Q
+    jd = "Senior analyst role. " * 60          # ~1,260 chars but no URL
+    addjob.add_job(company="Lumen", title="Analyst", jd_file="")
+    stubs = json.loads(config.HOLDING_JSON.read_text(encoding="utf-8"))
+    stubs[0].update(jd_text=jd[:1000], jd_supplied=True)
+    stubs.append({"id": "HOLD-009", "company": "Thin", "title": "X", "url": "", "jd_text": "short"})
+    config.HOLDING_JSON.write_text(json.dumps(stubs), encoding="utf-8")
+    jobs_path = paths.data() / "jobs.json"
+    out = Q.run_qualify(resolve_url=lambda h: "", fetch_jd=lambda u: "",
+                        score=lambda h: {"fit_score": 8, "reason": "good"}, jobs_path=jobs_path)
+    assert out["promoted"] == 1 and out["held"] == 1
+    text = capsys.readouterr().out
+    assert "promoted JOB-" in text and "fit 8" in text
+    assert "held     HOLD-009" in text and "--jd-file" in text

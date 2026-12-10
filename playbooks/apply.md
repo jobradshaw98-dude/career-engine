@@ -10,11 +10,11 @@ Needs `playwright install chromium` once. Supports Greenhouse, Lever, Ashby and 
 with a generic fallback.
 
 What happens:
-- Standard fields come from `apply_engine/applicant_profile.json`; the tailored resume and cover
+- Standard fields come from `data/profile/applicant_profile.json`; the tailored resume and cover
   letter are attached (built first if missing).
 - With `--answer`, custom questions are drafted from the person's facts, then checked by fixed
   rules for invented claims. Anything that fails is left for the person.
-- Yes/no screening questions are answered only when `capabilities.md` clearly covers them.
+- Yes/no screening questions are answered only when `data/profile/capabilities.md` clearly covers them.
 - Work authorization: answered only from the person's own `work_authorized` / `requires_sponsorship`.
 - It stops on a CAPTCHA, and always before the final submit click.
 

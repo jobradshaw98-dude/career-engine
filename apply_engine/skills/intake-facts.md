@@ -41,7 +41,7 @@ Return STRICT JSON only (no prose, no code fences) with exactly these keys:
     "how_did_you_hear": "Company website",
     "work_authorized": "", "requires_sponsorship": "",
     "self_id": {"gender": "Decline to self-identify", "race": "Decline to self-identify",
-                "hispanic": "Decline to self-identify", "veteran": "I am not a protected veteran",
+                "hispanic": "Decline to self-identify", "veteran": "I don't wish to answer",
                 "disability": "I do not want to answer"},
     "optional_answers": {"name_pronunciation": "", "earliest_start": "", "deadlines": "",
                          "additional_info": ""}

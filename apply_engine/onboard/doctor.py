@@ -89,11 +89,13 @@ def run_checks() -> list:
         checks.append(_check("Application details", False, REQUIRED, "missing or invalid", init_fix))
     else:
         missing = [k for k in ("full_name", "email", "phone", "city", "country") if not str(app.get(k, "")).strip()]
+        if "self_id" in app and not isinstance(app.get("self_id"), dict):
+            missing.append("self_id is not a set of answers (restore it from applicant_profile.json.bak or re-run init)")
         if _still_example(app_text):
             missing.insert(0, "still the sample person")
         checks.append(_check("Application details", not missing, REQUIRED,
                              "complete" if not missing else "missing: " + ", ".join(missing),
-                             "answer the open questions (`career-engine questions --ask`)"))
+                             "answer the open questions (`career-engine questions --ask`), or edit the file"))
         wa, sp = str(app.get("work_authorized", "")).strip(), str(app.get("requires_sponsorship", "")).strip()
         checks.append(_check("Work authorization", bool(wa and sp), RECOMMENDED,
                              f"authorized={wa or '?'}, needs sponsorship={sp or '?'}",
@@ -129,7 +131,8 @@ def run_checks() -> list:
         open_q = []
     checks.append(_check("Open setup questions", not open_q, RECOMMENDED,
                          f"{len(open_q)} unanswered" if open_q else "none",
-                         "`career-engine questions --ask`, then `career-engine init --refresh`"))
+                         "answer or skip them (`career-engine questions --ask`, `career-engine answer <id> --skip`), "
+                         "then `career-engine init --refresh`"))
     return checks
 
 
@@ -137,11 +140,12 @@ def next_step(checks) -> str:
     for c in checks:
         if not c["ok"] and c["level"] == REQUIRED:
             return c["fix"] or f"fix: {c['name']}"
-    for c in checks:
-        if not c["ok"] and c["level"] == RECOMMENDED:
-            return c["fix"] or f"improve: {c['name']}"
-    return ("ready. Add a job (`career-engine add-job --url <posting>`), then "
-            "`career-engine qualify run` and `career-engine build --job <id>`.")
+    nxt = ("add a job (`career-engine add-job --url <posting>`, or `--company/--title --jd-file jd.txt`), "
+           "then `career-engine qualify run` and `career-engine build --job <id>`.")
+    optional = [c["fix"] for c in checks if not c["ok"] and c["level"] == RECOMMENDED and c["fix"]]
+    if optional:
+        return nxt + " Optional improvements: " + "; ".join(dict.fromkeys(optional))
+    return nxt
 
 
 def main(argv=None) -> int:

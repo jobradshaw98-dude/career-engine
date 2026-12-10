@@ -19,9 +19,10 @@ from . import render
 
 HERE = Path(__file__).resolve().parent
 TEMPLATES = HERE / "templates"
-PROFILE_JSON = HERE / "profile.json"            # user-supplied (git-ignored)
+from .. import config as _config  # noqa: E402
+PROFILE_JSON = _config.user_file("profile.json", HERE / "profile.json")  # user-supplied (git-ignored)
 PROFILE_EXAMPLE = HERE.parent.parent / "examples" / "profile.example.json"
-VOICE = HERE.parent / "voice_profile.md"        # reuse the engine's voice profile if present
+VOICE = _config.user_file("voice_profile.md", HERE.parent / "voice_profile.md")        # reuse the engine's voice profile if present
 VOICE_EXAMPLE = HERE.parent / "voice_profile.example.md"
 
 

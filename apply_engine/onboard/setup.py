@@ -135,39 +135,86 @@ def load_questions() -> list:
     return [q for q in json.loads(p.read_text(encoding="utf-8")) if q.get("id") not in answered]
 
 
+def _skipped_fields(answers: dict) -> set:
+    p = _questions_path()
+    by_id = {q.get("id"): q for q in (json.loads(p.read_text(encoding="utf-8")) if p.exists() else [])}
+    return {by_id.get(qid, {}).get("field") for qid, a in answers.items()
+            if a.get("skipped") and by_id.get(qid, {}).get("field")}
+
+
+def _asked_before() -> list:
+    p = _questions_path()
+    return [q.get("question", "") for q in (json.loads(p.read_text(encoding="utf-8")) if p.exists() else [])
+            if q.get("question")]
+
+
 def _answers_markdown(answers: dict) -> str:
     lines = ["# Answers the person gave during setup", ""]
     for qid, a in answers.items():
+        if a.get("skipped"):
+            continue
         lines += [f"**Q ({qid}):** {a.get('question', '')}", f"**A:** {a.get('answer', '')}", ""]
     return "\n".join(lines)
 
 
-def record_answer(qid: str, answer: str) -> str:
-    """Save one answer. A question tied to a field updates that file at once; every answer is
-    also kept as a source document, so `init --refresh` folds it into the prose files."""
+def get_path(obj: dict, dotted: str):
+    cur = obj
+    for k in dotted.split("."):
+        if not isinstance(cur, dict) or k not in cur:
+            return None
+        cur = cur[k]
+    return cur
+
+
+def _field_target(field: str):
+    """(file, sub-path) when an answer can be written straight into a profile field."""
+    field = (field or "").strip()
+    if not field.startswith(("applicant.", "profile.")):
+        return None, ""
+    which, sub = field.split(".", 1)
+    return paths.files()[which], sub
+
+
+def _applies_directly(field: str) -> bool:
+    """Only plain text fields take an answer verbatim. A field holding a group of values (like
+    self_id or work_history) is never overwritten by one sentence; that answer is folded in by
+    `init --refresh` instead."""
+    f, sub = _field_target(field)
+    if not f:
+        return False
+    data = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+    return not isinstance(get_path(data, sub), (dict, list))
+
+
+def record_answer(qid: str, answer: str, skip: bool = False) -> str:
+    """Save one answer (or a skip: "the person doesn't know / won't say"; never asked again).
+    A question tied to a plain field updates that file at once; every answer is also kept as a
+    source document, so `init --refresh` folds it into the prose files."""
     questions = {q["id"]: q for q in (json.loads(_questions_path().read_text(encoding="utf-8"))
                                       if _questions_path().exists() else [])}
     q = questions.get(qid)
     if not q:
         raise KeyError(f"no question {qid!r}; run `career-engine questions` to list them")
     answers = load_answers()
-    answers[qid] = {"question": q.get("question", ""), "field": q.get("field", ""), "answer": answer}
+    field = (q.get("field") or "").strip()
+    direct = (not skip) and _applies_directly(field)
+    answers[qid] = {"question": q.get("question", ""), "field": field if direct else "",
+                    "answer": "" if skip else answer, "skipped": skip}
     paths.intake().mkdir(parents=True, exist_ok=True)
     _answers_path().write_text(_dump(answers), encoding="utf-8")
     (paths.intake() / "answers.md").write_text(_answers_markdown(answers), encoding="utf-8")
-
-    field = (q.get("field") or "").strip()
-    applied = ""
-    if field.startswith(("applicant.", "profile.")):
-        which, sub = field.split(".", 1)
-        f = paths.files()[which]
-        data = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
-        set_path(data, sub, answer)
-        if which == "applicant" and sub == "full_name" and answer and not data.get("first_name"):
-            data["first_name"], _, data["last_name"] = answer.partition(" ")
-        f.write_text(_dump(data), encoding="utf-8")
-        applied = f" (updated {f.name})"
-    return f"saved answer to {qid}{applied}"
+    if skip:
+        return f"skipped {qid}; it won't be asked again"
+    if not direct:
+        return f"saved answer to {qid} (run `career-engine init --refresh` to fold it in)"
+    f, sub = _field_target(field)
+    data = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+    set_path(data, sub, answer)
+    if f.name == "applicant_profile.json" and sub == "full_name" and answer and not data.get("first_name"):
+        data["first_name"], _, data["last_name"] = answer.partition(" ")
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(_dump(data), encoding="utf-8")
+    return f"saved answer to {qid} (updated {f.name})"
 
 
 # --------------------------------------------------------------------------------------------
@@ -245,7 +292,12 @@ def build(sources: str, llm=None, log=print) -> dict:
     """Run both extraction steps over `sources` (combined document text). Returns
     {"written": [...paths], "questions": [...]} ."""
     log("  step 1 of 2: reading your documents into structured facts...")
-    facts = _call_json(f"# THE PERSON'S DOCUMENTS\n{sources}", _skill("intake-facts"),
+    asked = _asked_before()
+    asked_block = ("\n\n# QUESTIONS ALREADY ASKED (answered, or the person chose not to answer)\n"
+                   "Do NOT ask these again or reword them. Ask only about important gaps that are "
+                   "still open; an empty list is the right answer when nothing important is missing.\n"
+                   + "\n".join(f"- {q}" for q in asked)) if asked else ""
+    facts = _call_json(f"# THE PERSON'S DOCUMENTS\n{sources}{asked_block}", _skill("intake-facts"),
                        "reading your documents", llm)
     facts = _scrub(facts)
     problems = _check_facts(facts)
@@ -280,16 +332,21 @@ def build(sources: str, llm=None, log=print) -> dict:
 
     answered = load_answers()
     answered_fields = {a.get("field") for a in answered.values() if a.get("field")}
+    answered_fields |= _skipped_fields(answered)
     paths.intake().mkdir(parents=True, exist_ok=True)
     old = json.loads(_questions_path().read_text(encoding="utf-8")) if _questions_path().exists() else []
-    keep = [q for q in old if q.get("id") in answered]  # answered history stays addressable
+    keep = old  # every earlier question stays (answered, skipped or still open); only new gaps are added
     used = [int(m.group(1)) for q in old if (m := re.fullmatch(r"q(\d+)", str(q.get("id", ""))))]
     next_n = max(used, default=0) + 1
+    seen_fields = answered_fields | {q.get("field") for q in old if q.get("field")}
+    seen_text = {re.sub(r"\W+", " ", q.get("question", "")).strip().lower() for q in old}
     questions = []
     for q in facts.get("questions") or []:
         if not isinstance(q, dict) or not q.get("question"):
             continue
-        if q.get("field") and q["field"] in answered_fields:
+        if q.get("field") and q["field"] in seen_fields:
+            continue
+        if re.sub(r"\W+", " ", q["question"]).strip().lower() in seen_text:
             continue
         questions.append({"id": f"q{next_n}", "field": q.get("field", ""),
                           "question": q["question"], "why": q.get("why", "")})
@@ -301,6 +358,9 @@ def build(sources: str, llm=None, log=print) -> dict:
 _AGENT_TASK = """# Setup task for an AI agent
 
 No AI backend was used, so YOU (the agent reading this) do the extraction step by hand.
+Each skill file describes ONE JSON object. Produce it, then write each key's value to the file
+listed below: JSON values as pretty-printed JSON files, the `*_md` values as plain markdown.
+Create the folders if they don't exist.
 
 1. Read `{sources}`: the text of the person's documents.
 2. Follow `apply_engine/skills/intake-facts.md`. Write:
@@ -308,11 +368,11 @@ No AI backend was used, so YOU (the agent reading this) do the extraction step b
    - `applicant` -> `{applicant}`
    - `questions` -> `{questions}` (give each an `id` like q1, q2, ...)
 3. Follow `apply_engine/skills/intake-docs.md`. Write each document to:
-   - master resume -> `{master_resume}`
-   - narrative -> `{narrative}`
-   - voice profile -> `{voice_profile}`
-   - capability facts -> `{capabilities}`
-   - fit rubric -> `{fit_rubric}`
+   - `master_resume_md` -> `{master_resume}`
+   - `narrative_md` -> `{narrative}`
+   - `voice_profile_md` -> `{voice_profile}`
+   - `capabilities_md` -> `{capabilities}`
+   - `fit_rubric_md` -> `{fit_rubric}`
 4. Ask the person the questions (in chat), record each with
    `career-engine answer <id> "<their answer>"`, and update the files with what you learn.
 5. Run `career-engine doctor` until everything required passes.
@@ -421,7 +481,7 @@ def init_main(argv=None) -> int:
     for p in result["written"]:
         print(f"  {p}")
     print("Review these files: they are yours to edit, and the engine only says what they say.")
-    _print_questions(result["questions"])
+    _print_questions(load_questions())
     print("\nThen run `career-engine doctor` to check everything is ready.")
     return 0
 
@@ -430,8 +490,15 @@ def questions_main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="career-engine questions")
     ap.add_argument("--ask", action="store_true", help="answer the open questions in the terminal")
     ap.add_argument("--json", action="store_true", help="machine-readable list (for agents)")
+    ap.add_argument("--skip-all", action="store_true",
+                    help="mark every open question as 'don't know / won't say' (never asked again)")
     args = ap.parse_args(argv)
     qs = load_questions()
+    if args.skip_all:
+        for q in qs:
+            record_answer(q["id"], "", skip=True)
+        print(f"Skipped {len(qs)} question(s).")
+        return 0
     if args.json:
         print(json.dumps(qs, indent=2))
         return 0
@@ -441,7 +508,7 @@ def questions_main(argv=None) -> int:
     if not qs:
         print("No open questions.")
         return 0
-    print("Press Enter to skip a question, or type q to stop.\n")
+    print("Type an answer. Enter = ask me later, s = I don't know / skip for good, q = stop.\n")
     for q in qs:
         try:
             ans = input(f"[{q['id']}] {q['question']}\n> ").strip()
@@ -449,19 +516,26 @@ def questions_main(argv=None) -> int:
             break
         if ans.lower() == "q":
             break
-        if ans:
+        if ans.lower() == "s":
+            print("  " + record_answer(q["id"], "", skip=True))
+        elif ans:
             print("  " + record_answer(q["id"], ans))
     print("\nRun `career-engine init --refresh` to rebuild your documents with these answers.")
     return 0
 
 
 def answer_main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="career-engine answer")
+    ap = argparse.ArgumentParser(prog="career-engine answer",
+                                 description="Record the person's answer to one setup question.")
     ap.add_argument("id", help="question id, e.g. q3")
-    ap.add_argument("text", nargs="+", help="the answer")
+    ap.add_argument("text", nargs="*", help="the answer")
+    ap.add_argument("--skip", action="store_true",
+                    help="the person doesn't know or won't say; never ask again")
     args = ap.parse_args(argv)
+    if not args.skip and not args.text:
+        ap.error("give the answer text, or --skip")
     try:
-        print(record_answer(args.id, " ".join(args.text)))
+        print(record_answer(args.id, " ".join(args.text), skip=args.skip))
     except KeyError as e:
         print(e.args[0], file=sys.stderr)
         return 2

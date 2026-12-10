@@ -14,17 +14,22 @@ def intake() -> Path:
     return data() / "intake"
 
 
+def profile_dir() -> Path:
+    return data() / "profile"
+
+
 def files() -> dict:
-    """name -> path for every personal file the engine reads (all git-ignored)."""
-    pkg = config.PKG_DIR
+    """name -> path for every personal file the engine reads. All live in this data folder, so
+    one data folder is one person (git-ignored)."""
+    p = profile_dir()
     return {
-        "profile": pkg / "builder" / "profile.json",          # structured facts (build)
-        "applicant": config.PROFILE_JSON,                       # form-fill identity (apply)
-        "master_resume": data() / "master_resume.md",           # full fact base (drafting)
-        "narrative": pkg / "narrative.md",
-        "voice_profile": pkg / "voice_profile.md",
-        "capabilities": pkg / "capabilities.md",                # yes/no screening facts
-        "fit_rubric": data() / "fit_rubric.md",                 # qualify scoring
+        "profile": p / "profile.json",                  # structured facts (build)
+        "applicant": p / "applicant_profile.json",      # form-fill identity (apply)
+        "master_resume": data() / "master_resume.md",   # full fact base (drafting)
+        "narrative": p / "narrative.md",
+        "voice_profile": p / "voice_profile.md",
+        "capabilities": p / "capabilities.md",          # yes/no screening facts
+        "fit_rubric": data() / "fit_rubric.md",         # qualify scoring
     }
 
 

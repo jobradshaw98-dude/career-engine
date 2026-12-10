@@ -14,19 +14,22 @@ def _job_from_args(args) -> dict:
     """Resolve the target job from --job (jobs.json lookup) or --jd-file (raw JD text)."""
     if args.jd_file:
         jd = Path(args.jd_file).read_text(encoding="utf-8")
-        return {"id": args.job or "JD", "company": args.company or "", "title": args.title or "",
+        import re as _re
+        slug = _re.sub(r"[^A-Za-z0-9]+", "-", f"{args.company} {args.title}").strip("-") or Path(args.jd_file).stem
+        return {"id": args.job or slug, "company": args.company or "", "title": args.title or "",
                 "jd_text": jd}
     # --job path: look it up in jobs.json with the same friendly handling as the apply CLI
     try:
         job = apply_cli.find_job(config.JOBS_JSON, args.job)
     except FileNotFoundError:
         sample = config.EXAMPLES_DIR / "jobs.sample.json"
-        print(f"No jobs file found at {config.JOBS_JSON}.\n"
-              f"  cp \"{sample}\" \"{config.JOBS_JSON}\"  (or set ARIA_CORE_DATA), then add job "
-              f"{args.job}.", file=sys.stderr)
+        print(f"No jobs file found at {config.JOBS_JSON}. Run `career-engine init --from <folder>` "
+              f"first, or build from a pasted posting with --jd-file. (Sample job: {sample})",
+              file=sys.stderr)
         return None
     if not job:
-        print(f"job {args.job} not found in {config.JOBS_JSON}", file=sys.stderr)
+        print(f"job {args.job} not found in {config.JOBS_JSON}. Jobs get there through "
+              "`career-engine add-job` + `career-engine qualify run`; or use --jd-file.", file=sys.stderr)
         return None
     return job
 

@@ -42,7 +42,8 @@ career-engine init --from "/path/to/their/folder"
 ```
 
 It reads every file, then writes their profile files (listed in AGENTS.md) and a list of questions.
-Existing files are backed up as `*.bak` before being replaced.
+Existing files are backed up as `*.bak` before being replaced. It takes 3-10 minutes and prints
+"still working" every 30 seconds: wait for it, and never start a second copy (it refuses anyway).
 
 No AI backend at all? `career-engine init --from <folder> --no-llm`, then follow
 `data/intake/AGENT_TASK.md` yourself: read `data/intake/sources.md`, follow
@@ -60,8 +61,14 @@ Ask the person each question in your own words, in conversation; batch related o
 career-engine answer q3 "Led the migration; cut monthly close from 6 days to 2"
 ```
 
-A question tied to a field (like their phone number) updates the file at once. Open questions
-(results, gaps, goals) are folded in by:
+If they don't know or won't say, record that so it is never asked again:
+
+```bash
+career-engine answer q7 --skip          # or: career-engine questions --skip-all
+```
+
+A question tied to a single field (like their phone number) updates the file at once. Everything
+else (results, gaps, goals) is folded in by:
 
 ```bash
 career-engine init --refresh
@@ -70,7 +77,7 @@ career-engine init --refresh
 Always make sure these are answered, because they decide how forms get filled:
 - phone, city/country, LinkedIn URL
 - **work authorization and sponsorship**: set `work_authorized` and `requires_sponsorship`
-  ("Yes"/"No") in `apply_engine/applicant_profile.json`. Until both are set, the engine hands every
+  ("Yes"/"No") in `data/profile/applicant_profile.json`. Until both are set, the engine hands every
   work-authorization question back to the person instead of answering it.
 - target roles, levels and locations (this drives the fit score)
 
@@ -80,8 +87,10 @@ Always make sure these are answered, because they decide how forms get filled:
 career-engine doctor
 ```
 
-Repeat steps 5-6 until it says READY. Then ask the person to read `data/master_resume.md` and
-`apply_engine/builder/profile.json`: anything wrong there will be repeated in every application,
+`init --refresh` only asks about gaps that are still open, so a round or two of steps 5-6 is
+normal; stop when `doctor` says READY and the person has nothing more to add. Open questions
+are optional improvements, not blockers. Then ask the person to read `data/master_resume.md` and
+`data/profile/profile.json`: anything wrong there will be repeated in every application,
 so corrections now pay off. Edit the files directly for small fixes.
 
 ## 7. Point it at companies

@@ -34,7 +34,7 @@ python -m venv .venv
 .venv/bin/python -m pip install -e .          # Windows: .venv\Scripts\python.exe -m pip install -e .
 career-engine init --from "<folder with their resume and career documents>"
 career-engine questions --json                 # ask the person these, in chat
-career-engine answer q1 "<their answer>"       # record each answer
+career-engine answer q1 "<their answer>"       # record each answer (--skip if they don't know)
 career-engine init --refresh                   # rebuild documents with the answers
 career-engine doctor --json                    # repeat until "ready": true
 ```
@@ -63,11 +63,11 @@ for options. `career-engine doctor` always tells you the next step.
 
 | Path | What it is |
 |---|---|
-| `data/` (or `$CAREER_ENGINE_HOME`) | jobs, queued postings, applications, settings, intake answers |
+| `data/` (or `$CAREER_ENGINE_HOME`) | everything about one person: profile, jobs, applications, settings, setup answers. Point `CAREER_ENGINE_HOME` at another folder to set up a second person |
 | `data/master_resume.md` | every fact about the person; the drafting source of truth |
-| `apply_engine/builder/profile.json` | structured facts the resume builder selects from |
-| `apply_engine/applicant_profile.json` | contact details and standard answers for forms |
-| `apply_engine/{narrative,voice_profile,capabilities}.md` | who they are, how they write, yes/no screening facts |
+| `data/profile/profile.json` | structured facts the resume builder selects from |
+| `data/profile/applicant_profile.json` | contact details and standard answers for forms |
+| `data/profile/{narrative,voice_profile,capabilities}.md` | who they are, how they write, yes/no screening facts |
 | `data/fit_rubric.md` | how postings are scored for this person |
 | `apply_engine/skills/*.md` | the prompts the engine uses (readable by you) |
 | `out/` | generated PDFs |

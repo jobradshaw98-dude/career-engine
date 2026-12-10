@@ -78,10 +78,10 @@ project notes) and writes:
 | File | Used for |
 |---|---|
 | `data/master_resume.md` | every fact about you; the source all drafting draws from |
-| `apply_engine/builder/profile.json` | structured roles, bullets, skills the resume builder selects from |
-| `apply_engine/applicant_profile.json` | contact details and standard answers for application forms |
-| `apply_engine/narrative.md`, `voice_profile.md` | who you are and how you write (learned from your own writing) |
-| `apply_engine/capabilities.md` | the only basis for answering yes/no screening questions |
+| `data/profile/profile.json` | structured roles, bullets, skills the resume builder selects from |
+| `data/profile/applicant_profile.json` | contact details and standard answers for application forms |
+| `data/profile/narrative.md`, `voice_profile.md` | who you are and how you write (learned from your own writing) |
+| `data/profile/capabilities.md` | the only basis for answering yes/no screening questions |
 | `data/fit_rubric.md` | how postings are scored for *you* |
 
 Anything it can't find stays empty and becomes a question; it never fills gaps with guesses. All

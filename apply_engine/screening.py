@@ -24,7 +24,7 @@ from .choice_gen import Choice, resolve_choice
 
 # Prefer the user-supplied real file (git-ignored); fall back to the committed example (the
 # fictional demo applicant) — mirrors VOICE/voice_profile.example.md.
-CAPABILITIES_FILE = config.PKG_DIR / "capabilities.md"
+CAPABILITIES_FILE = config.user_file("capabilities.md", config.PKG_DIR / "capabilities.md")
 CAPABILITIES_EXAMPLE = config.PKG_DIR / "capabilities.example.md"
 
 

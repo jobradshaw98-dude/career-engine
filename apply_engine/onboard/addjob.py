@@ -23,7 +23,7 @@ def add_job(url: str = "", company: str = "", title: str = "", jd_file: str = ""
         with open(jd_file, encoding="utf-8", errors="replace") as fh:
             jd = fh.read()
     stub = {"id": f"HOLD-{max(nums, default=0) + 1:03d}", "title": title, "company": company,
-            "url": url, "jd_text": jd, "location": "", "source": "manual",
+            "url": url, "jd_text": jd, "jd_supplied": bool(jd.strip()), "location": "", "source": "manual",
             "date_added": _dt.date.today().isoformat(), "attempts": 0, "notes": ""}
     stubs.append(stub)
     path.write_text(json.dumps(stubs, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
