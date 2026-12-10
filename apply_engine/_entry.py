@@ -60,6 +60,13 @@ def _dispatch(argv):
 
 
 def main(argv=None) -> int:
+    # Show progress as it happens even when output goes to a pipe (agents, CI, log files);
+    # otherwise long steps look frozen and get relaunched.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(line_buffering=True)
+        except (AttributeError, ValueError):
+            pass
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv or argv[0] in ("-h", "--help", "help"):
         print("career-engine: find roles, tailor documents, stage applications. It never submits.\n")

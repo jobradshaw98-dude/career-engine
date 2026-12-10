@@ -16,6 +16,8 @@ Never invents facts: anything unknown is left empty and becomes a question.
 from __future__ import annotations
 
 import argparse
+import os
+import time
 import json
 import re
 import shutil
@@ -27,6 +29,7 @@ from . import paths
 from .ingest import ingest
 
 _SKILLS = config.PKG_DIR / "skills"
+_LOCK_STALE_S = 30 * 60  # a lock older than this is from a crashed run
 
 
 # --------------------------------------------------------------------------------------------
@@ -170,8 +173,38 @@ def record_answer(qid: str, answer: str) -> str:
 # --------------------------------------------------------------------------------------------
 # the build
 # --------------------------------------------------------------------------------------------
+class _Heartbeat:
+    """Prints "still working" every 30 s during a long model call, so a person or an agent
+    watching the output can tell it is alive (and doesn't start a second copy)."""
+
+    def __init__(self, label: str, every: float = 30.0):
+        import threading
+        self.label, self.every = label, every
+        self._stop = threading.Event()
+        self._t = threading.Thread(target=self._run, daemon=True)
+
+    def _run(self):
+        import time
+        start = time.monotonic()
+        while not self._stop.wait(self.every):
+            mins, secs = divmod(int(time.monotonic() - start), 60)
+            print(f"  ...still {self.label} ({mins}m{secs:02d}s). Don't start another run; this one is working.",
+                  flush=True)
+
+    def __enter__(self):
+        self._t.start()
+        return self
+
+    def __exit__(self, *exc):
+        self._stop.set()
+        return False
+
+
 def _call_json(prompt: str, system: str, label: str, llm=None) -> dict:
-    call = llm or (lambda p, s: backends.complete(p, system=s, timeout=900))
+    def _live(p, s):
+        with _Heartbeat(label):
+            return backends.complete(p, system=s, timeout=900)
+    call = llm or _live
     reply = call(prompt, system)
     try:
         return parse_json(reply)
@@ -211,8 +244,9 @@ def _scrub(obj):
 def build(sources: str, llm=None, log=print) -> dict:
     """Run both extraction steps over `sources` (combined document text). Returns
     {"written": [...paths], "questions": [...]} ."""
+    log("  step 1 of 2: reading your documents into structured facts...")
     facts = _call_json(f"# THE PERSON'S DOCUMENTS\n{sources}", _skill("intake-facts"),
-                       "fact extraction", llm)
+                       "reading your documents", llm)
     facts = _scrub(facts)
     problems = _check_facts(facts)
     if problems:
@@ -228,10 +262,10 @@ def build(sources: str, llm=None, log=print) -> dict:
         elif field.startswith("profile.") and a.get("answer"):
             set_path(profile, field.split(".", 1)[1], a["answer"])
 
-    log("  structured facts ready; writing your documents...")
+    log("  step 2 of 2: writing your resume, narrative, voice, capability facts and fit rubric...")
     docs = _call_json(
         f"# STRUCTURED PROFILE\n{_dump(profile)}\n# THE PERSON'S DOCUMENTS\n{sources}",
-        _skill("intake-docs"), "document writing", llm)
+        _skill("intake-docs"), "writing your documents", llm)
 
     f = paths.files()
     written: list = []
@@ -367,12 +401,22 @@ def init_main(argv=None) -> int:
         print(f"\n{e}\n\nOr let an AI agent finish setup by hand: it should follow {task}")
         return 3
 
-    print(f"\nBuilding your profile with {backend} (this takes a few minutes)...")
+    lock = intake_dir / ".init.lock"
+    if lock.exists() and (time.time() - lock.stat().st_mtime) < _LOCK_STALE_S:
+        print(f"\nAnother `career-engine init` started {int(time.time() - lock.stat().st_mtime)}s ago "
+              "and is still building. Wait for it to finish (it prints progress every 30 seconds).\n"
+              f"If you're sure it isn't running, delete {lock} and try again.")
+        return 4
+    lock.write_text(str(os.getpid()), encoding="utf-8")
+    print(f"\nBuilding your profile with {backend}. This takes 3-10 minutes; progress is printed "
+          "every 30 seconds. Do not start a second run.", flush=True)
     try:
         result = build(intake.combined())
     except (RuntimeError, backends.LLMUnavailable) as e:
         print(f"\nSetup stopped: {e}")
         return 1
+    finally:
+        lock.unlink(missing_ok=True)
     print("\nWrote:")
     for p in result["written"]:
         print(f"  {p}")

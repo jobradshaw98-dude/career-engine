@@ -339,3 +339,23 @@ def test_skill_copies_match_and_playbooks_exist():
         assert f"playbooks/{name}.md" in agents or f"({name}.md" in agents or f"{name}.md" in agents
     for cmd in ("init", "questions", "answer", "doctor", "add-job"):
         assert cmd in _entry._HELP
+
+
+def test_init_refuses_while_another_run_holds_the_lock(home, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(backends, "detect", lambda: ["claude"])
+    folder = tmp_path / "docs"
+    folder.mkdir()
+    (folder / "resume.md").write_text("Alex Chen", encoding="utf-8")
+    paths.intake().mkdir(parents=True, exist_ok=True)
+    (paths.intake() / ".init.lock").write_text("123", encoding="utf-8")
+    called = []
+    monkeypatch.setattr(setup, "build", lambda *a, **k: called.append(1))
+    assert setup.init_main(["--from", str(folder)]) == 4
+    assert not called and "still building" in capsys.readouterr().out
+
+
+def test_heartbeat_prints_while_waiting(capsys):
+    import time
+    with setup._Heartbeat("testing", every=0.05):
+        time.sleep(0.2)
+    assert "still testing" in capsys.readouterr().out
