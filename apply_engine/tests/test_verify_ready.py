@@ -63,7 +63,7 @@ def _ready_record(paths, **over):
         "work_auth": [{"field": "sponsor", "answer": "No"}],
         "custom_qs": [],
         "unfilled_required": [],
-        "needs_sam": [],
+        "needs_you": [],
         "audit": {"verdict": "PASS", "judge_ran": True, "findings": [],
                   "gate_blocks": 0, "block_findings": 0},
         "quality_audit": {"verdict": "PASS", "judge_ran": True},

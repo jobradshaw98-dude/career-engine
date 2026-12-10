@@ -1,0 +1,424 @@
+"""`career-engine init` — build every setup file from the person's own documents.
+
+    career-engine init --from ~/Documents/career        # a folder, or files, or both
+    career-engine questions                              # what is still missing
+    career-engine questions --ask                        # answer them in the terminal
+    career-engine answer q3 "555-0100"                   # or answer one at a time (agents use this)
+    career-engine init --refresh                         # rebuild with the new answers
+
+Two model calls: one turns the documents into structured facts plus a list of questions, the
+second writes the grounding documents (master resume, narrative, voice, capability facts, fit
+rubric). Both prompts live in apply_engine/skills/intake-*.md, so an AI agent with no backend
+configured can do the same job by hand (`career-engine init --from X --no-llm` writes the task).
+
+Never invents facts: anything unknown is left empty and becomes a question.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import shutil
+import sys
+from pathlib import Path
+
+from .. import backends, config
+from . import paths
+from .ingest import ingest
+
+_SKILLS = config.PKG_DIR / "skills"
+
+
+# --------------------------------------------------------------------------------------------
+# small helpers
+# --------------------------------------------------------------------------------------------
+def _skill(name: str) -> str:
+    text = (_SKILLS / f"{name}.md").read_text(encoding="utf-8")
+    if text.startswith("---"):
+        text = text.split("\n---\n", 1)[-1]
+    return text.strip()
+
+
+def parse_json(text: str) -> dict:
+    """Pull the first JSON object out of a model reply (tolerates code fences and chatter)."""
+    t = (text or "").strip()
+    t = re.sub(r"^```(?:json)?\s*|\s*```$", "", t)
+    try:
+        return json.loads(t)
+    except json.JSONDecodeError:
+        pass
+    start = t.find("{")
+    if start < 0:
+        raise ValueError("no JSON object in reply")
+    depth, in_str, esc = 0, False, False
+    for i in range(start, len(t)):
+        c = t[i]
+        if in_str:
+            if esc:
+                esc = False
+            elif c == "\\":
+                esc = True
+            elif c == '"':
+                in_str = False
+        elif c == '"':
+            in_str = True
+        elif c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0:
+                return json.loads(t[start:i + 1])
+    raise ValueError("unterminated JSON object in reply")
+
+
+def _write(path: Path, content: str, written: list):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists() and path.read_text(encoding="utf-8", errors="replace") != content:
+        shutil.copyfile(path, path.with_name(path.name + ".bak"))
+    path.write_text(content, encoding="utf-8")
+    written.append(path)
+
+
+def _dump(obj) -> str:
+    return json.dumps(obj, indent=2, ensure_ascii=False) + "\n"
+
+
+def set_path(obj: dict, dotted: str, value):
+    keys = dotted.split(".")
+    cur = obj
+    for k in keys[:-1]:
+        if not isinstance(cur.get(k), dict):
+            cur[k] = {}
+        cur = cur[k]
+    cur[keys[-1]] = value
+
+
+def seed_pipeline_files() -> list:
+    """Create the working files (empty job lists, default config) if they don't exist yet."""
+    made = []
+    for _name, (path, default) in paths.pipeline_files().items():
+        if path.exists():
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(default, Path):
+            shutil.copyfile(default, path)
+        else:
+            path.write_text(default, encoding="utf-8")
+        made.append(path)
+    return made
+
+
+# --------------------------------------------------------------------------------------------
+# answers / questions state
+# --------------------------------------------------------------------------------------------
+def _answers_path() -> Path:
+    return paths.intake() / "answers.json"
+
+
+def _questions_path() -> Path:
+    return paths.intake() / "questions.json"
+
+
+def load_answers() -> dict:
+    p = _answers_path()
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+
+
+def load_questions() -> list:
+    p = _questions_path()
+    if not p.exists():
+        return []
+    answered = load_answers()
+    return [q for q in json.loads(p.read_text(encoding="utf-8")) if q.get("id") not in answered]
+
+
+def _answers_markdown(answers: dict) -> str:
+    lines = ["# Answers the person gave during setup", ""]
+    for qid, a in answers.items():
+        lines += [f"**Q ({qid}):** {a.get('question', '')}", f"**A:** {a.get('answer', '')}", ""]
+    return "\n".join(lines)
+
+
+def record_answer(qid: str, answer: str) -> str:
+    """Save one answer. A question tied to a field updates that file at once; every answer is
+    also kept as a source document, so `init --refresh` folds it into the prose files."""
+    questions = {q["id"]: q for q in (json.loads(_questions_path().read_text(encoding="utf-8"))
+                                      if _questions_path().exists() else [])}
+    q = questions.get(qid)
+    if not q:
+        raise KeyError(f"no question {qid!r}; run `career-engine questions` to list them")
+    answers = load_answers()
+    answers[qid] = {"question": q.get("question", ""), "field": q.get("field", ""), "answer": answer}
+    paths.intake().mkdir(parents=True, exist_ok=True)
+    _answers_path().write_text(_dump(answers), encoding="utf-8")
+    (paths.intake() / "answers.md").write_text(_answers_markdown(answers), encoding="utf-8")
+
+    field = (q.get("field") or "").strip()
+    applied = ""
+    if field.startswith(("applicant.", "profile.")):
+        which, sub = field.split(".", 1)
+        f = paths.files()[which]
+        data = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+        set_path(data, sub, answer)
+        if which == "applicant" and sub == "full_name" and answer and not data.get("first_name"):
+            data["first_name"], _, data["last_name"] = answer.partition(" ")
+        f.write_text(_dump(data), encoding="utf-8")
+        applied = f" (updated {f.name})"
+    return f"saved answer to {qid}{applied}"
+
+
+# --------------------------------------------------------------------------------------------
+# the build
+# --------------------------------------------------------------------------------------------
+def _call_json(prompt: str, system: str, label: str, llm=None) -> dict:
+    call = llm or (lambda p, s: backends.complete(p, system=s, timeout=900))
+    reply = call(prompt, system)
+    try:
+        return parse_json(reply)
+    except ValueError as e:
+        retry = (f"{prompt}\n\nYour previous reply could not be parsed as JSON ({e}). "
+                 "Reply again with the JSON object only.")
+        try:
+            return parse_json(call(retry, system))
+        except ValueError as e2:
+            raise RuntimeError(f"{label}: the model did not return valid JSON ({e2}).") from e2
+
+
+def _check_facts(facts: dict) -> list:
+    problems = []
+    prof = facts.get("profile") or {}
+    if not (prof.get("identity") or {}).get("name"):
+        problems.append("no name found")
+    if not prof.get("work_history") and not prof.get("education"):
+        problems.append("no work history or education found")
+    return problems
+
+
+_PLACEHOLDER = re.compile(r"\b(FILL_ME|TBD|N/A|lorem ipsum)\b", re.IGNORECASE)
+
+
+def _scrub(obj):
+    """Blank any placeholder a model slipped in, so doctor and questions catch it as missing."""
+    if isinstance(obj, dict):
+        return {k: _scrub(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_scrub(v) for v in obj]
+    if isinstance(obj, str) and _PLACEHOLDER.fullmatch(obj.strip() or "x"):
+        return ""
+    return obj
+
+
+def build(sources: str, llm=None, log=print) -> dict:
+    """Run both extraction steps over `sources` (combined document text). Returns
+    {"written": [...paths], "questions": [...]} ."""
+    facts = _call_json(f"# THE PERSON'S DOCUMENTS\n{sources}", _skill("intake-facts"),
+                       "fact extraction", llm)
+    facts = _scrub(facts)
+    problems = _check_facts(facts)
+    if problems:
+        raise RuntimeError("Could not build a profile from these documents: " + "; ".join(problems)
+                           + ". Add a resume or CV to the folder and run init again.")
+    profile, applicant = facts.get("profile") or {}, facts.get("applicant") or {}
+
+    # answers already given win over anything re-extracted
+    for a in load_answers().values():
+        field = (a.get("field") or "")
+        if field.startswith("applicant.") and a.get("answer"):
+            set_path(applicant, field.split(".", 1)[1], a["answer"])
+        elif field.startswith("profile.") and a.get("answer"):
+            set_path(profile, field.split(".", 1)[1], a["answer"])
+
+    log("  structured facts ready; writing your documents...")
+    docs = _call_json(
+        f"# STRUCTURED PROFILE\n{_dump(profile)}\n# THE PERSON'S DOCUMENTS\n{sources}",
+        _skill("intake-docs"), "document writing", llm)
+
+    f = paths.files()
+    written: list = []
+    _write(f["profile"], _dump(profile), written)
+    _write(f["applicant"], _dump(applicant), written)
+    for key, name in (("master_resume_md", "master_resume"), ("narrative_md", "narrative"),
+                      ("voice_profile_md", "voice_profile"), ("capabilities_md", "capabilities"),
+                      ("fit_rubric_md", "fit_rubric")):
+        text = (docs.get(key) or "").strip()
+        if text:
+            _write(f[name], text + "\n", written)
+
+    answered = load_answers()
+    answered_fields = {a.get("field") for a in answered.values() if a.get("field")}
+    paths.intake().mkdir(parents=True, exist_ok=True)
+    old = json.loads(_questions_path().read_text(encoding="utf-8")) if _questions_path().exists() else []
+    keep = [q for q in old if q.get("id") in answered]  # answered history stays addressable
+    used = [int(m.group(1)) for q in old if (m := re.fullmatch(r"q(\d+)", str(q.get("id", ""))))]
+    next_n = max(used, default=0) + 1
+    questions = []
+    for q in facts.get("questions") or []:
+        if not isinstance(q, dict) or not q.get("question"):
+            continue
+        if q.get("field") and q["field"] in answered_fields:
+            continue
+        questions.append({"id": f"q{next_n}", "field": q.get("field", ""),
+                          "question": q["question"], "why": q.get("why", "")})
+        next_n += 1
+    _questions_path().write_text(_dump(keep + questions), encoding="utf-8")
+    return {"written": written, "questions": questions}
+
+
+_AGENT_TASK = """# Setup task for an AI agent
+
+No AI backend was used, so YOU (the agent reading this) do the extraction step by hand.
+
+1. Read `{sources}`: the text of the person's documents.
+2. Follow `apply_engine/skills/intake-facts.md`. Write:
+   - `profile` -> `{profile}`
+   - `applicant` -> `{applicant}`
+   - `questions` -> `{questions}` (give each an `id` like q1, q2, ...)
+3. Follow `apply_engine/skills/intake-docs.md`. Write each document to:
+   - master resume -> `{master_resume}`
+   - narrative -> `{narrative}`
+   - voice profile -> `{voice_profile}`
+   - capability facts -> `{capabilities}`
+   - fit rubric -> `{fit_rubric}`
+4. Ask the person the questions (in chat), record each with
+   `career-engine answer <id> "<their answer>"`, and update the files with what you learn.
+5. Run `career-engine doctor` until everything required passes.
+
+Never invent facts. Leave unknowns empty and ask.
+"""
+
+
+def _write_agent_task(sources_file: Path) -> Path:
+    f = paths.files()
+    task = paths.intake() / "AGENT_TASK.md"
+    task.write_text(_AGENT_TASK.format(sources=sources_file, questions=_questions_path(),
+                                       **{k: v for k, v in f.items()}), encoding="utf-8")
+    return task
+
+
+def _print_questions(questions):
+    if not questions:
+        print("\nNo open questions.")
+        return
+    print(f"\n{len(questions)} question(s) would make your documents better:")
+    for q in questions:
+        why = f"  ({q['why']})" if q.get("why") else ""
+        print(f"  [{q['id']}] {q['question']}{why}")
+    print("\nAnswer them with `career-engine questions --ask`, or one at a time:\n"
+          "  career-engine answer <id> \"your answer\"\n"
+          "then run `career-engine init --refresh` to rebuild your documents with the answers.")
+
+
+# --------------------------------------------------------------------------------------------
+# CLI
+# --------------------------------------------------------------------------------------------
+def init_main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="career-engine init",
+                                 description="Build your career-engine setup from your own documents.")
+    ap.add_argument("--from", dest="sources", nargs="+", metavar="PATH",
+                    help="folder(s) or file(s): resume, CV, LinkedIn export, cover letters, notes")
+    ap.add_argument("--refresh", action="store_true",
+                    help="rebuild from the same documents plus the answers you have given")
+    ap.add_argument("--no-llm", action="store_true",
+                    help="only read the documents and write a task file for an AI agent to finish")
+    args = ap.parse_args(argv)
+
+    intake_dir = paths.intake()
+    intake_dir.mkdir(parents=True, exist_ok=True)
+    src_list = intake_dir / "sources.json"
+    if args.refresh:
+        if not src_list.exists():
+            print("Nothing to refresh yet. Run `career-engine init --from <folder>` first.")
+            return 2
+        sources = json.loads(src_list.read_text(encoding="utf-8"))
+    elif args.sources:
+        sources = [str(Path(s).expanduser().resolve()) for s in args.sources]
+    else:
+        ap.print_help()
+        print("\nExample: career-engine init --from ~/Documents/career")
+        return 2
+
+    made = seed_pipeline_files()
+    if made:
+        print(f"Created {len(made)} working file(s) in {paths.data()}")
+
+    answers_md = intake_dir / "answers.md"
+    intake = ingest(sources + ([str(answers_md)] if answers_md.exists() else []))
+    print(f"Read {len(intake.docs)} document(s):")
+    for p, t in intake.docs:
+        print(f"  + {Path(p).name} ({len(t):,} chars)")
+    for p, why in intake.skipped:
+        print(f"  - skipped {Path(p).name}: {why}")
+    if not intake.docs:
+        print("\nNo readable documents found. Point --from at a folder with your resume "
+              "(.pdf, .docx, .md or .txt).")
+        return 2
+    src_list.write_text(_dump(sources), encoding="utf-8")
+    sources_file = intake_dir / "sources.md"
+    sources_file.write_text(intake.combined() + "\n", encoding="utf-8")
+
+    if args.no_llm:
+        task = _write_agent_task(sources_file)
+        print(f"\nDocuments saved to {sources_file}.\nAn AI agent can finish setup by following {task}.")
+        return 0
+    try:
+        backend = backends.active()
+    except backends.LLMUnavailable as e:
+        task = _write_agent_task(sources_file)
+        print(f"\n{e}\n\nOr let an AI agent finish setup by hand: it should follow {task}")
+        return 3
+
+    print(f"\nBuilding your profile with {backend} (this takes a few minutes)...")
+    try:
+        result = build(intake.combined())
+    except (RuntimeError, backends.LLMUnavailable) as e:
+        print(f"\nSetup stopped: {e}")
+        return 1
+    print("\nWrote:")
+    for p in result["written"]:
+        print(f"  {p}")
+    print("Review these files: they are yours to edit, and the engine only says what they say.")
+    _print_questions(result["questions"])
+    print("\nThen run `career-engine doctor` to check everything is ready.")
+    return 0
+
+
+def questions_main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="career-engine questions")
+    ap.add_argument("--ask", action="store_true", help="answer the open questions in the terminal")
+    ap.add_argument("--json", action="store_true", help="machine-readable list (for agents)")
+    args = ap.parse_args(argv)
+    qs = load_questions()
+    if args.json:
+        print(json.dumps(qs, indent=2))
+        return 0
+    if not args.ask:
+        _print_questions(qs)
+        return 0
+    if not qs:
+        print("No open questions.")
+        return 0
+    print("Press Enter to skip a question, or type q to stop.\n")
+    for q in qs:
+        try:
+            ans = input(f"[{q['id']}] {q['question']}\n> ").strip()
+        except EOFError:
+            break
+        if ans.lower() == "q":
+            break
+        if ans:
+            print("  " + record_answer(q["id"], ans))
+    print("\nRun `career-engine init --refresh` to rebuild your documents with these answers.")
+    return 0
+
+
+def answer_main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="career-engine answer")
+    ap.add_argument("id", help="question id, e.g. q3")
+    ap.add_argument("text", nargs="+", help="the answer")
+    args = ap.parse_args(argv)
+    try:
+        print(record_answer(args.id, " ".join(args.text)))
+    except KeyError as e:
+        print(e.args[0], file=sys.stderr)
+        return 2
+    return 0

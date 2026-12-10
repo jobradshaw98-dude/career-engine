@@ -14,7 +14,7 @@ REVIEW_READY = "ready_to_submit"
 # Statuses recompute_status is allowed to OVERWRITE. These are the "blocked at staging" states.
 # A status outside this set (ready_to_submit / submitted / anything more review-ready) is left
 # untouched — the one-way valve. Mirrors finish._NOT_REVIEW_READY plus "submitted" guard below.
-_RECOMPUTABLE = {"needs_input", "needs_sam", "error"}
+_RECOMPUTABLE = {"needs_input", "needs_you", "error"}
 
 # The quality verdicts that CLEAR the second gate. Mirrors finish.can_submit's allow-list exactly
 # so status and gate never disagree: only an explicit PASS/FLAG (after normalize) is review-ready.
@@ -46,7 +46,7 @@ def recompute_status(record: dict) -> str:
       * any custom_q with status "needs_input" (a question that could not be drafted and still
         needs the user). Declined questions are NOT blockers — the engine intentionally stages them
         for the user and they never gated a clean form.
-      * any unresolved required question still listed in needs_sam (the orchestrator's
+      * any unresolved required question still listed in needs_you (the orchestrator's
         `unfilled_required` list; legacy records used the `unfilled_required` key). --provide prunes
         these as the user answers them, so an empty list means nothing required is outstanding.
       * an audit verdict of "BLOCKED" (a fabrication-class finding, or the fail-closed degraded
@@ -57,7 +57,7 @@ def recompute_status(record: dict) -> str:
         dashboard never shows green "ready" while the submit gate refuses.
 
     ONE-WAY VALVE: this is monotonic toward review-ready. It only recomputes a record whose status
-    is one of the "blocked at staging" states (needs_input / needs_sam / error); it returns any
+    is one of the "blocked at staging" states (needs_input / needs_you / error); it returns any
     already-review-ready status (ready_to_submit) or a submitted record's status UNCHANGED, so it
     can never DOWNGRADE a status the engine set more review-ready than this stored view computes.
 
@@ -87,7 +87,7 @@ def recompute_status(record: dict) -> str:
     # signal, NOT the mere ABSENCE of a stamp: a legacy ready record with no quality_audit (staged
     # before that judge existed) must NOT be yanked back — only a concrete recorded blocker downgrades.
     if current == REVIEW_READY and _positive_block(record):
-        return "needs_sam"
+        return "needs_you"
     return current
 
 
@@ -101,7 +101,7 @@ def _stage_blocker(record: dict) -> Optional[str]:
             return "custom_q needs_input"
 
     # blocker 2: unresolved required questions (orchestrator's unfilled_required; pruned by --provide)
-    outstanding = record.get("needs_sam")
+    outstanding = record.get("needs_you")
     if not outstanding:
         outstanding = record.get("unfilled_required")
     if outstanding:
@@ -131,7 +131,7 @@ def _positive_block(record: dict) -> Optional[str]:
     for q in (record.get("custom_qs") or []):
         if isinstance(q, dict) and q.get("status") == "needs_input":
             return "custom_q needs_input"
-    outstanding = record.get("needs_sam")
+    outstanding = record.get("needs_you")
     if not outstanding:
         outstanding = record.get("unfilled_required")
     if outstanding:
@@ -234,11 +234,11 @@ def build_record(outcome, job: dict, staged_at: str) -> dict:
     """Map a JobOutcome + job dict into a flat review record. Pure: no clock, no IO
     beyond a read-only screenshot listing inside the run_dir."""
     job = job or {}
-    needs_sam = list(getattr(outcome, "unfilled_required", []) or [])
+    needs_you = list(getattr(outcome, "unfilled_required", []) or [])
     halt = getattr(outcome, "halt_reason", "") or ""
-    # surface a needs-sam reason that isn't already a field (e.g. work-auth halt)
-    if halt and getattr(outcome, "status", "") in ("needs_sam", "error") and not needs_sam:
-        needs_sam = [halt]
+    # surface a needs-you reason that isn't already a field (e.g. work-auth halt)
+    if halt and getattr(outcome, "status", "") in ("needs_you", "error") and not needs_you:
+        needs_you = [halt]
 
     return {
         "job_id": getattr(outcome, "job_id", "") or job.get("id", ""),
@@ -255,7 +255,7 @@ def build_record(outcome, job: dict, staged_at: str) -> dict:
         "corrections": list(getattr(outcome, "corrections", []) or []),
         "uploaded_docs": list(getattr(outcome, "uploaded_docs", []) or []),
         "custom_qs": list(getattr(outcome, "generated", []) or []),
-        "needs_sam": needs_sam,
+        "needs_you": needs_you,
         "halt_reason": halt,
         # Structured halt record (Feature B, Phase 1) — the machine-readable "what kind of answer
         # unblocks this" surface. Additive + backward-compat: None when the outcome had no blocker

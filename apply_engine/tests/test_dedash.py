@@ -32,7 +32,7 @@ def _seed(tmp_path):
                  "value": "I build — I ship — I learn — daily.", "reason": ""},
                 # the user's own over-dashed answer -> must NEVER be touched
                 {"q": "Constraint?", "kind": "short_text", "status": "drafted",
-                 "answered_by": "sam",
+                 "answered_by": "user",
                  "value": "No — none — at all.", "reason": ""},
                 # only one em-dash -> not a candidate
                 {"q": "About a project?", "kind": "essay", "status": "drafted",
@@ -106,7 +106,7 @@ def test_dedash_edits_overdashed_skips_sam_and_submitted(tmp_path, monkeypatch, 
     # 2. The user's answer is untouched (still has its em-dashes, still answered_by sam).
     mine = _q(mp, "JOB-900", "Constraint?")
     assert mine["value"] == "No — none — at all."
-    assert mine["answered_by"] == "sam"
+    assert mine["answered_by"] == "user"
 
     # 3. the single-em-dash answer was not a candidate -> unchanged.
     proj = _q(mp, "JOB-900", "About a project?")

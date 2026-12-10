@@ -3,7 +3,7 @@
 
 WHAT THIS IS: the diff half of the live-form model. Given a `FormSpec` (the live form, read by
 `adapter.enumerate_fields`) and a `staged_record` (the flat manifest entry the orchestrator wrote:
-`custom_qs`, `needs_sam`, `work_auth`, `filled_fields`, `uploaded_docs`), classify every staged
+`custom_qs`, `needs_you`, `work_auth`, `filled_fields`, `uploaded_docs`), classify every staged
 answer and every live field into one of:
 
   * matched               — a staged answer maps cleanly to a real live field (shapes agree).

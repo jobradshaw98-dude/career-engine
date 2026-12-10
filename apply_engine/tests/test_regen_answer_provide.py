@@ -5,10 +5,10 @@ What's proven here:
   1. --provide writes value + status=answered + answered_by=sam, clears reason/findings,
      leaves edit_request empty (so it never trips the submit's edited-answer block), and
      appends a 'provided' edit_history row.
-  2. --provide prunes the matching item out of the record's top-level needs_sam list.
+  2. --provide prunes the matching item out of the record's top-level needs_you list.
   3. A multi-value (checkbox_group) question stores `values` (comma-split) AND a joined value.
   4. NO LLM is ever constructed/called on the provide path.
-  5. A needs_sam-ONLY question (no matching custom_q) still prunes the callout item.
+  5. A needs_you-ONLY question (no matching custom_q) still prunes the callout item.
   6. Unrelated stub records survive untouched.
   7. --provide is mutually exclusive with --instruction / --revert, and rejects empty text.
   8. Draft-on-empty: --instruction on a question whose value is "" still produces an answer
@@ -26,7 +26,7 @@ from apply_engine import regen_answer
 
 
 def test_created_custom_q_is_replay_matchable(tmp_path, monkeypatch):
-    """A custom_q created by --provide on a needs_sam-only item must be picked up by
+    """A custom_q created by --provide on a needs_you-only item must be picked up by
     finish.match_custom_entry (the deterministic replay matcher) when the live form shows the
     same label. Proves the answer is no longer silently discarded — it will be re-typed."""
     mp = _seed_manifest(tmp_path)
@@ -47,7 +47,7 @@ def _seed_manifest(tmp_path):
             "company": "TestCo",
             "role": "Engineer",
             "status": "needs_input",
-            "needs_sam": [
+            "needs_you": [
                 "Are you able to commit to being in the office 3x per week?",
                 "Country",
             ],
@@ -95,7 +95,7 @@ def _q(mp, text):
     return next(q for q in _app(mp)["custom_qs"] if regen_answer._qkey(q.get("q", "")) == qk)
 
 
-# ── 1 + 2. provide writes the answer + prunes needs_sam ────────────────────
+# ── 1 + 2. provide writes the answer + prunes needs_you ────────────────────
 
 def test_provide_writes_answer_and_prunes_needs(tmp_path, monkeypatch):
     mp = _seed_manifest(tmp_path)
@@ -111,7 +111,7 @@ def test_provide_writes_answer_and_prunes_needs(tmp_path, monkeypatch):
     q = _q(mp, "Are you able to commit to being in the office 3x per week?")
     assert q["value"] == "Yes"
     assert q["status"] == "answered"
-    assert q["answered_by"] == "sam"
+    assert q["answered_by"] == "user"
     assert q["reason"] == ""
     assert q["review_findings"] == []
     # edit_request MUST stay empty so the submit gate's edited-answer block never fires.
@@ -123,8 +123,8 @@ def test_provide_writes_answer_and_prunes_needs(tmp_path, monkeypatch):
     assert hist[-1]["after"] == "Yes"
     assert hist[-1]["ts"]
 
-    # the matching needs_sam item is gone; the unrelated "Country" item stays.
-    needs = _app(mp)["needs_sam"]
+    # the matching needs_you item is gone; the unrelated "Country" item stays.
+    needs = _app(mp)["needs_you"]
     assert "Country" in needs
     assert all("office 3x" not in n for n in needs)
 
@@ -144,30 +144,30 @@ def test_provide_multi_value(tmp_path, monkeypatch):
     assert q["values"] == ["Python", "LS-DYNA", "ANSYS"]
     assert q["value"] == "Python, LS-DYNA, ANSYS"
     assert q["status"] == "answered"
-    assert q["answered_by"] == "sam"
+    assert q["answered_by"] == "user"
 
 
-# ── 5. needs_sam-ONLY question (no custom_q) CREATES a custom_q + prunes ────
+# ── 5. needs_you-ONLY question (no custom_q) CREATES a custom_q + prunes ────
 
-def test_provide_needs_sam_only_creates_custom_q(tmp_path, monkeypatch):
-    """Audit J1: a question that exists ONLY in needs_sam must have the user's answer STORED
+def test_provide_needs_you_only_creates_custom_q(tmp_path, monkeypatch):
+    """Audit J1: a question that exists ONLY in needs_you must have the user's answer STORED
     as a new custom_q (so finish.replay re-types it), not silently discarded. The created entry
     carries the exact shape finish.match_custom_entry/_replay_custom can pick up."""
     mp = _seed_manifest(tmp_path)
     _wire_no_llm(tmp_path, monkeypatch)
 
-    # "Country" is in needs_sam but is NOT one of the custom_qs.
+    # "Country" is in needs_you but is NOT one of the custom_qs.
     rc = regen_answer.main(["JOB-900", "--question", "Country", "--provide", "Canada"])
     assert rc == 0
-    needs = _app(mp)["needs_sam"]
+    needs = _app(mp)["needs_you"]
     assert "Country" not in needs
 
     # A custom_q was CREATED for it, in the replay-eligible shape.
     created = _q(mp, "Country")
-    assert created["q"] == "Country"              # full needs_sam item text -> matches live label
+    assert created["q"] == "Country"              # full needs_you item text -> matches live label
     assert created["value"] == "Canada"
     assert created["status"] == "answered"        # eligible for replay
-    assert created["answered_by"] == "sam"
+    assert created["answered_by"] == "user"
     assert created["reason"] == ""
     assert created["review_findings"] == []
     assert created["edit_request"] == ""          # never blocks submit
@@ -180,14 +180,14 @@ def test_provide_needs_sam_only_creates_custom_q(tmp_path, monkeypatch):
     assert h["ts"]
 
 
-def test_provide_needs_sam_only_yesno_kind(tmp_path, monkeypatch):
+def test_provide_needs_you_only_yesno_kind(tmp_path, monkeypatch):
     """A Yes/No provided value (Ramp JOB-216 office-days case) is stored with kind=yesno."""
     mp = _seed_manifest(tmp_path)
     _wire_no_llm(tmp_path, monkeypatch)
-    # Append a needs_sam-only office question, mirroring the reported Ramp case.
+    # Append a needs_you-only office question, mirroring the reported Ramp case.
     data = _read(mp)
     app = next(a for a in data if a.get("job_id") == "JOB-900")
-    app["needs_sam"].append(
+    app["needs_you"].append(
         "Are you willing to work from our NYC/SF office 2-3 days per week?")
     mp.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
@@ -201,7 +201,7 @@ def test_provide_needs_sam_only_yesno_kind(tmp_path, monkeypatch):
     assert created["kind"] == "yesno"
     assert created["value"] == "yes"
     assert created["status"] == "answered"
-    assert all("NYC/SF office" not in n for n in _app(mp)["needs_sam"])
+    assert all("NYC/SF office" not in n for n in _app(mp)["needs_you"])
 
 
 # ── 6. unrelated stub survives ────────────────────────────────────────────────
@@ -235,7 +235,7 @@ def test_provide_empty_rejected(tmp_path, monkeypatch):
 def test_provide_unknown_question(tmp_path, monkeypatch):
     mp = _seed_manifest(tmp_path)
     _wire_no_llm(tmp_path, monkeypatch)
-    # matches neither a custom_q nor a needs_sam item -> not found
+    # matches neither a custom_q nor a needs_you item -> not found
     rc = regen_answer.main(["JOB-900", "--question", "totally unrelated thing", "--provide", "x"])
     assert rc == 2
 

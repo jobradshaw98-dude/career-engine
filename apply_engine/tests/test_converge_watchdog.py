@@ -198,11 +198,11 @@ def test_blocker_dropped_when_question_absent(data_dir):
     mp = _write_manifest(data_dir, [{
         "job_id": "JOB-001",
         "custom_qs": [{"q": "Some other question", "status": "unanswered"}],
-        "needs_sam": [],
+        "needs_you": [],
         "human_blocker": {
             "id": "blk_1", "tier": "answerable", "category": "missing_value",
             "question": "Vanished question?", "answered_at": None,
-            "answer_target": {"kind": "needs_sam", "qkey": wd._qkey("Vanished question?")},
+            "answer_target": {"kind": "needs_you", "qkey": wd._qkey("Vanished question?")},
         },
     }])
     summary = wd.sweep_stale_convergence(manifest_path=mp, now=now)
@@ -216,11 +216,11 @@ def test_open_blocker_with_unanswered_need_is_kept(data_dir):
     q = "Are you authorized to work?"
     mp = _write_manifest(data_dir, [{
         "job_id": "JOB-001",
-        "needs_sam": [{"q": q, "status": "unanswered"}],
+        "needs_you": [{"q": q, "status": "unanswered"}],
         "human_blocker": {
             "id": "blk_1", "tier": "answerable", "category": "work_auth",
             "question": q, "answered_at": None,
-            "answer_target": {"kind": "needs_sam", "qkey": wd._qkey(q)},
+            "answer_target": {"kind": "needs_you", "qkey": wd._qkey(q)},
         },
     }])
     summary = wd.sweep_stale_convergence(manifest_path=mp, now=now)
@@ -233,11 +233,11 @@ def test_blocker_with_answered_at_is_dropped(data_dir):
     now = datetime(2026, 6, 12, 12, 0, 0)
     mp = _write_manifest(data_dir, [{
         "job_id": "JOB-001",
-        "needs_sam": [{"q": "still open", "status": "unanswered"}],
+        "needs_you": [{"q": "still open", "status": "unanswered"}],
         "human_blocker": {
             "id": "blk_1", "tier": "answerable", "category": "missing_value",
             "question": "still open", "answered_at": _iso(now),
-            "answer_target": {"kind": "needs_sam", "qkey": wd._qkey("still open")},
+            "answer_target": {"kind": "needs_you", "qkey": wd._qkey("still open")},
         },
     }])
     summary = wd.sweep_stale_convergence(manifest_path=mp, now=now)

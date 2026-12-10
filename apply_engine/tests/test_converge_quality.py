@@ -67,7 +67,7 @@ def _base_record(appdir: Path, **over) -> dict:
         "work_auth": [{"field": "sponsor", "answer": "No"}],
         "custom_qs": [{"q": "Why us?", "kind": "essay", "status": "answered", "value": "x"}],
         "unfilled_required": [],
-        "needs_sam": [],
+        "needs_you": [],
         "audit": {"verdict": "PASS", "judge_ran": True, "findings": [],
                   "gate_blocks": 0, "block_findings": 0},
         "quality_audit": {"verdict": "PASS", "judge_ran": True, "calibration": []},
@@ -189,12 +189,12 @@ def test_quality_flag_only_converges_round1_no_fix(career_tree):
 def test_human_only_blocker_blocks_and_notifies_once(career_tree):
     appdir, data_dir = career_tree["appdir"], career_tree["data_dir"]
     # A work-auth question left for the user: verify_ready fails via can_submit's work-auth reason.
-    # No unfilled-required (needs_sam empty) so the work-auth gate — not the unfilled gate — is
+    # No unfilled-required (needs_you empty) so the work-auth gate — not the unfilled gate — is
     # what fires; the unanswered work-auth is signalled by the halt_reason (can_submit's
     # _had_unanswered_work_auth reads halt_reason and classifies it as a real work-auth question).
     rec = _base_record(appdir)
     rec["work_auth"] = [{"field": "sponsor", "answer": "No"}]
-    rec["halt_reason"] = "work-auth question needs Sam: are you authorized to work in Australia"
+    rec["halt_reason"] = "work-auth question needs the user: are you authorized to work in Australia"
     mp = _write(data_dir, rec)
 
     def audit_fn(job_id, include_quality=False, recheck_calibration=False):
@@ -400,12 +400,12 @@ def test_fix_fn_raising_yields_error_state(career_tree):
 
 
 # ======================================================================================
-# Guard: a non-success stage (needs_sam) is skipped — nothing to converge.
+# Guard: a non-success stage (needs_you) is skipped — nothing to converge.
 # ======================================================================================
 
 def test_skips_non_success_stage(career_tree):
     appdir, data_dir = career_tree["appdir"], career_tree["data_dir"]
-    mp = _write(data_dir, _base_record(appdir, status="needs_sam"))
+    mp = _write(data_dir, _base_record(appdir, status="needs_you"))
 
     def audit_fn(job_id, **k):
         raise AssertionError("must not audit a non-success stage")
@@ -658,7 +658,7 @@ def test_quality_drive_noop_on_clean_pass(career_tree):
 def test_quality_drive_skipped_when_not_stage_success(career_tree):
     """The drive stays OFF the path when the record is not stage-success (the loop skips before it)."""
     appdir, data_dir = career_tree["appdir"], career_tree["data_dir"]
-    mp = _write(data_dir, _base_record(appdir, status="needs_sam", quality_audit=_q_dim_flag()))
+    mp = _write(data_dir, _base_record(appdir, status="needs_you", quality_audit=_q_dim_flag()))
 
     calls = {"qfix": 0, "rejudge": 0}
 

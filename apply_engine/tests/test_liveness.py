@@ -6,7 +6,7 @@ Two layers under test:
   * liveness.check_posting_liveness(url, opener=...) — the pure HTTP check. It is FAIL-OPEN: only an
     UNAMBIGUOUS closed signal returns (True, reason); a network error / timeout / ambiguous 200 /
     any uncertainty returns (False, "") so a transient hiccup never blocks a real job.
-  * cli.main wiring — on --live, an unambiguous-closed posting halts to needs_sam and NEVER calls
+  * cli.main wiring — on --live, an unambiguous-closed posting halts to needs_you and NEVER calls
     ensure_tailored_package; a live 200 proceeds to tailor; a network error proceeds (fail-open).
 
 No real network: the urllib opener is injected/monkeypatched throughout.

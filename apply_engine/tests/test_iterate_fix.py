@@ -65,7 +65,7 @@ def test_summarize_blocks_merges_gate_and_findings():
 
 
 def test_classify_residual_heuristic_human_only():
-    f = {"offending_text": "led a team of 12", "issue": "only Sam can confirm this", "fix": ""}
+    f = {"offending_text": "led a team of 12", "issue": "only the user can confirm this", "fix": ""}
     assert iterate_fix.classify_residual(f, ledger_facts="", llm=None) == iterate_fix.HUMAN_ONLY
 
 
@@ -77,7 +77,7 @@ def test_classify_residual_heuristic_unsupportable_default():
 def test_classify_residual_uses_llm_when_provided():
     def _llm(prompt):
         assert "VETTED CLAIMS LEDGER" in prompt
-        return '{"class":"human_only","why":"a fact only Sam has"}'
+        return '{"class":"human_only","why":"a fact only the user has"}'
     f = {"offending_text": "x", "issue": "ambiguous", "fix": ""}
     assert iterate_fix.classify_residual(f, ledger_facts="L", llm=_llm) == iterate_fix.HUMAN_ONLY
 

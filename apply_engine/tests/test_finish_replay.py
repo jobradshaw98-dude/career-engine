@@ -38,7 +38,7 @@ def _record(**over):
              "status": "answered", "values": ["English (ENG)", "Mandarin (MAN)"]},
         ],
         "unfilled_required": [],
-        "needs_sam": [],
+        "needs_you": [],
     }
     rec.update(over)
     return rec

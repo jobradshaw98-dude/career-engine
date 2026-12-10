@@ -95,19 +95,15 @@ def _load_rubric() -> str:
 
 
 def _default_score(job: dict) -> dict:
-    """Score a job against the fit rubric via `claude -p`. Returns
-    {"fit_score": int|None, "reason": str}. Plan-quota only; NO metered-API fallback.
+    """Score a job against the fit rubric on the active AI backend. Returns
+    {"fit_score": int|None, "reason": str}. Raises if no backend is available.
 
     Injectable — tests pass a stub `score=` and this never runs."""
-    import shutil
-    import subprocess
-
-    cli = shutil.which("claude")
-    if not cli:
-        raise RuntimeError(
-            "Claude Code CLI ('claude') not found on PATH. Fit scoring runs on the "
-            "plan via `claude -p`; refusing to fall back to a metered API. "
-            "Inject a `score=` callable for offline/test use.")
+    from .. import backends
+    try:
+        backends.require()
+    except backends.LLMUnavailable as e:
+        raise RuntimeError(f"{e}\nOr inject a `score=` callable for offline/test use.") from e
     rubric = _load_rubric()
     prompt = (
         f"# FIT RUBRIC (the ONLY basis for scoring)\n{rubric}\n\n"
@@ -117,16 +113,9 @@ def _default_score(job: dict) -> dict:
         f"## Job description\n{str(job.get('jd_text') or '')}\n\n"
         "Score this posting against the rubric and return the JSON.")
     try:
-        r = subprocess.run(
-            [cli, "-p", "--output-format", "text", "--model", "sonnet",
-             "--strict-mcp-config", "--append-system-prompt", _FIT_SYSTEM],
-            input=prompt, capture_output=True, text=True,
-            encoding="utf-8", errors="replace", timeout=420,
-        )
-    except Exception as e:  # noqa: BLE001
-        raise RuntimeError(f"claude -p fit-score call failed ({type(e).__name__}: {e}); "
-                           "not falling back to the API.") from e
-    out = (r.stdout or "").strip()
+        out = backends.complete(prompt, model="sonnet", system=_FIT_SYSTEM, timeout=420)
+    except backends.LLMUnavailable as e:
+        raise RuntimeError(f"fit-score call failed: {e}") from e
     return _parse_score(out)
 
 

@@ -1,38 +1,91 @@
 # career-engine
 
 [![CI](https://github.com/jobradshaw98-dude/career-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/jobradshaw98-dude/career-engine/actions/workflows/ci.yml)
-&nbsp;**1034 offline tests** · no API key, network, or browser needed
+&nbsp;Linux · macOS · Windows &nbsp;·&nbsp; works with Claude Code, Codex, Gemini CLI, Grok, Cursor or any OpenAI-compatible model
 
-A multi-agent job-search engine that runs the whole pipeline — from *finding* a role to *staging*
-the application — off your own structured profile. The stages, each a CLI subcommand:
+**Give it a folder with your resume. It builds your profile, asks what's missing, then finds
+roles, scores your fit, writes a tailored one-page resume and cover letter for each, and fills the
+application form, stopping one click before submit.**
 
-1. **`source`** — scans public ATS job boards for new postings.
-2. **`qualify`** — resolves each to a direct apply URL, fetches the full job description, gates on
-   enrichment, fit-scores it, and promotes the keepers into your pipeline.
-3. **`build`** — drafts a tailored, one-page **résumé + cover letter** for a specific job.
-4. **`apply`** — fills the application form across several ATS backends and **stages it to the submit brink.**
-5. **`engage`** — an autonomous daily routine that drives the stages above to the brink and keeps the
-   pipeline clean, sorting every result into *auto-done* / *staged-for-you* / *needs-work*.
+I built this for my own job search. v2 makes it
+usable by anyone: point your AI agent at this repo, or run the commands yourself.
 
-Each stage is an **AI routine** that leans on **deterministic, tested gates** for the decisions that
-must be exact. Supporting subagents — a fabrication **auditor**, a live-browser **form-driver**, and a
-**reply-tracker** — handle judgment and adaptation. See [Architecture](#architecture).
-
-> ### It never clicks submit.
-> Every run stops one click short. You review the filled form and the drafted documents, then
-> *you* submit. This is a deliberate, load-bearing design choice — see [Safety & scope](#safety--scope).
-
-> **About the sample data:** the bundled applicant **"Sam Rivera" is a fictional placeholder** —
-> an invented person whose résumé, profile, and example letters exist only so the tool runs out of
-> the box. Sam Rivera is not the author and not a real person. Replace the examples with your own
-> facts and the tool writes from *yours*. (Author/maintainer: Jordan Bradshaw — see [About](#about).)
-
-> **Design stance:** an LLM is great at *drafting and reasoning* and untrustworthy as a *gate*. So
-> every decision that must be correct — is this field filled? is the applicant work-authorized? is
-> this answer on-target? is it safe to submit? — is **deterministic, tested code**. The LLM drafts;
-> the gates decide.
+> ### It never clicks submit, and it never invents experience.
+> Every claim comes from your own documents and answers. You review each document and filled form,
+> then *you* submit. See [Safety & scope](#safety--scope).
 
 ---
+
+## Quick start
+
+### With an AI agent (easiest)
+
+Open this repo in Claude Code, Codex, Cursor, Gemini CLI, or any coding agent, and say:
+
+> *Set up career-engine for me. My resume and career documents are in `~/Documents/career`.*
+
+The agent reads [`AGENTS.md`](AGENTS.md), installs everything, builds your profile, asks you the
+questions it needs, and checks it's ready. A portable [`SKILL.md`](skills/career-engine/SKILL.md)
+is included for agents that load skills.
+
+### By hand
+
+```bash
+git clone https://github.com/jobradshaw98-dude/career-engine && cd career-engine
+python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -e .
+
+career-engine init --from ~/Documents/career   # reads PDF / Word / Markdown / text / LinkedIn export
+career-engine questions --ask                  # fills the gaps it found
+career-engine init --refresh                   # rebuilds your documents with your answers
+career-engine doctor                           # READY? if not, it tells you the next step
+```
+
+Then:
+
+```bash
+career-engine add-job --url "https://boards.greenhouse.io/acme/jobs/123"
+career-engine qualify run              # fetch the description, score your fit 1-10, promote keepers
+career-engine build --job JOB-001      # tailored one-page resume + cover letter (PDF)
+career-engine apply --job JOB-001 --live   # fill the real form, then STOP for your review
+```
+
+`career-engine source scan` checks a watchlist of companies' job boards for new postings, and
+`career-engine engage run` does the daily tidy-up and staging on its own. Each task has a
+step-by-step guide in [`playbooks/`](playbooks/).
+
+## What it needs
+
+- **Python 3.11+** and a **Chromium-family browser** (Edge, Chrome or Chromium) to render PDFs.
+- **One AI to draft with.** It uses the first it finds:
+
+  | You have | Setup |
+  |---|---|
+  | Claude Code (`claude`), Codex (`codex`) or Gemini CLI (`gemini`), logged in | nothing: runs on your existing plan |
+  | An OpenAI, xAI (Grok) or OpenRouter API key | `OPENAI_API_KEY` / `XAI_API_KEY` / `OPENROUTER_API_KEY` |
+  | A local model (Ollama, LM Studio, vLLM) or another compatible API | `CAREER_ENGINE_BASE_URL` + `CAREER_ENGINE_MODEL` |
+  | Any other CLI that reads a prompt on stdin | `CAREER_ENGINE_LLM_CMD="your-cli -p"` |
+
+  No AI configured at all? `career-engine init --from <folder> --no-llm` writes a task file your
+  agent can complete by hand. It never falls back to a paid API you didn't choose.
+- **For filling live forms only:** `playwright install chromium`.
+
+## What setup builds
+
+`init` reads everything in your folder (resume, CV, LinkedIn export, past cover letters, reviews,
+project notes) and writes:
+
+| File | Used for |
+|---|---|
+| `data/master_resume.md` | every fact about you; the source all drafting draws from |
+| `apply_engine/builder/profile.json` | structured roles, bullets, skills the resume builder selects from |
+| `apply_engine/applicant_profile.json` | contact details and standard answers for application forms |
+| `apply_engine/narrative.md`, `voice_profile.md` | who you are and how you write (learned from your own writing) |
+| `apply_engine/capabilities.md` | the only basis for answering yes/no screening questions |
+| `data/fit_rubric.md` | how postings are scored for *you* |
+
+Anything it can't find stays empty and becomes a question; it never fills gaps with guesses. All
+of these are git-ignored and yours to edit.
 
 ## What it produces
 
@@ -40,95 +93,22 @@ must be exact. Supporting subagents — a fabrication **auditor**, a live-browse
 |---|---|
 | ![sample résumé](docs/img/sample_resume.png) | ![sample cover letter](docs/img/sample_cover_letter.png) |
 
-*Generated by `career-engine build` from the bundled Sam Rivera profile against a sample job. Both
-are tailored to the posting, grounded only in the profile facts, and auto-fit to one page.*
-
----
-
-## Prerequisites
-
-- **Python ≥ 3.11**
-- **[Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code)** (`claude`) on your PATH, logged in.
-  Drafting runs through `claude -p` on your Claude subscription — **there is no metered-API path and
-  no API key**. If `claude` isn't available, generation fails loudly rather than billing anything.
-- **A Chromium-family browser** (Microsoft Edge, Google Chrome, or Chromium) for rendering PDFs.
-  Auto-detected on Windows/macOS/Linux; override with the `BROWSER_PATH` env var.
-- **For live form-filling only:** `playwright install chromium` (the `apply` flow drives real forms
-  with Playwright). Not needed for `build` or the test suite.
-
-## Install
-
-```bash
-git clone https://github.com/jobradshaw98-dude/career-engine
-cd career-engine
-python -m venv .venv
-# Windows: .venv/Scripts/python.exe   |   macOS/Linux: .venv/bin/python
-.venv/Scripts/python.exe -m pip install -e ".[test]"
-```
-
-## Configure (copy the examples, fill in your own facts)
-
-```bash
-mkdir -p data
-cp examples/jobs.sample.json                  data/jobs.json
-cp examples/watchlist.example.json            data/ats_watchlist.json   # companies `source` scans
-cp examples/holding.example.json              data/holding.json         # `qualify` drains this
-cp examples/fit_rubric.example.md             data/fit_rubric.md        # how `qualify` scores fit
-cp examples/contacts.example.json             data/contacts.json        # `engage` CRM hygiene
-cp examples/engage_config.example.json        data/engage_config.json   # `engage` lane flags
-cp examples/profile.example.json              apply_engine/builder/profile.json
-cp apply_engine/voice_profile.example.md      apply_engine/voice_profile.md
-cp apply_engine/narrative.example.md          apply_engine/narrative.md
-cp apply_engine/applicant_profile.example.json apply_engine/applicant_profile.json
-```
-
-Then edit each with your details. All of these are git-ignored — your data never gets committed.
-The default data folder is `./data`; point elsewhere with the `ARIA_CORE_DATA` env var. See
-[`examples/README.md`](examples/README.md) for what each file is.
-
-## Use
-
-```bash
-# 1. Source new postings from your watchlist's ATS boards (never auto-writes jobs.json)
-career-engine source scan                                   # scan feeds, print table, write a review queue
-
-# 2. Qualify held stubs: resolve URL -> fetch JD -> enrich-gate -> fit-score -> promote
-career-engine qualify run                                    # drain holding.json, promote the keepers
-career-engine qualify resolve --company Acme --title "FDE"   # company + title -> direct apply URL
-
-# 3. Build tailored documents for a job in jobs.json (or pass a raw JD file)
-career-engine build --job JOB-001 --type both
-career-engine build --jd-file path/to/jd.txt --company Globex --title "FDE"
-
-# 4. Stage the application form to the submit brink (never submits)
-career-engine apply --job JOB-001 --dry-run     # parse + plan, no navigation
-career-engine apply --job JOB-001 --live         # fill the real form, then STOP
-
-# 5. Run the autonomous daily routine (hygiene + stage-to-brink; --dry-run journals only)
-career-engine engage run --dry-run               # plan + journal, zero writes
-career-engine engage run                          # live: clean + stage to the brink, never submit/send
-```
-
-All subcommands are also runnable as `python -m apply_engine source|qualify|build|apply|engage ...`.
-(The legacy `apply-engine` command remains as an alias.)
+*Generated from the bundled sample profile ("Sam Rivera", a fictional person) against a sample job.
+Tailored to the posting, grounded only in the profile, auto-fit to one page.*
 
 ---
 
 ## Safety & scope
 
-This tool is built to be **assistive, not evasive.** The boundaries are deliberate:
-
-- **It never submits.** Forms are filled and verified to the submit brink; the final click is yours.
-  (Automated final-submit also trips bot detection, so stopping is both honest and practical.)
-- **It never solves or bypasses CAPTCHAs.** When it sees an hCAPTCHA, a visible reCAPTCHA, or a
-  score-gated reCAPTCHA v3 at submit, it **stops and hands off to you.** There is no solver and no
-  anti-detection, by design — and none should be added.
-- **It does not automate LinkedIn.** The LinkedIn helper only *resolves* a LinkedIn posting to the
-  employer's real ATS apply URL and bails on Easy-Apply. That's a feature, not a gap.
-- **It refuses to fabricate.** Answers are grounded in your supplied facts; a compliance layer and
-  accuracy checks block invented tools, numbers, employers, or outcomes.
-- **You own ToS compliance.** Automating applications can violate a site's terms; that's your call to
-  make for your own use. Use it on your own behalf, for your own applications.
+- **It never submits.** Forms are filled and verified to the submit button; the click is yours.
+- **It never invents.** Answers come from your facts; fixed rule checks block invented tools,
+  numbers, employers or outcomes, and anything that fails goes back to you.
+- **Sensitive answers stay yours.** Work authorization and sponsorship are answered only from what
+  you set (`work_authorized`, `requires_sponsorship`); until then every such question is left for
+  you. Self-identification answers default to "prefer not to say".
+- **No CAPTCHA solving, no anti-detection, no LinkedIn automation.** It stops and hands off.
+- **Your data stays on your machine** except what your chosen AI provider sees when drafting.
+- **You own ToS compliance** for the sites you use it on, for your own applications.
 
 ## Architecture
 
@@ -204,48 +184,39 @@ quality judges are **advisory** review — your own eyes plus the gate are the s
 
 ## Test suite
 
-**1034 tests passing offline** — no API key, network, or browser needed (the suite parses HTML
-fixtures of real ATS forms and fakes the LLM call):
+About **1,100 offline tests**: no API key, network, browser or model needed. The suite parses saved
+copies of real ATS forms and fakes every model call; the test setup blocks real model calls and
+network requests outright.
 
 ```bash
-.venv/Scripts/python.exe -m pytest -q
-.venv/Scripts/python.exe -m pytest --cov=apply_engine -q   # with coverage
+pip install -e ".[test]"
+pytest -q
 ```
 
-The default run is the offline suite. Two opt-in groups are deselected by `pytest.ini` and require
-host resources CI doesn't have, so they're not part of the offline count:
-
-- **117 browser tests** (`-m browser`) drive a live Chromium-family browser; run them on a host with
-  a browser via `pytest -m browser`.
-- **15 LLM tests** (`-m llm`) shell out to the real `claude` CLI; run them with `pytest -m llm`.
-
-`requirements.txt` marks `pywin32` (a Windows-only dependency) with an environment marker, so
-install works on macOS/Linux too. A handful of tests depend on modules that live in a separate
-private repo and are intentionally not published; they're skipped via `pytest.ini`, which documents
-exactly which and why. CI runs the offline suite on Python 3.11 + 3.12 on every push.
+Opt-in groups need host resources CI doesn't have: `pytest -m browser` (drives a live browser) and
+`pytest -m llm` (calls your real AI backend). CI runs the offline suite on Linux, macOS and Windows,
+Python 3.11 and 3.12.
 
 ## Layout
 
 | Path | Role |
 |---|---|
-| `apply_engine/source/` | `source`: scan public ATS boards for new postings |
-| `apply_engine/qualify/` | `qualify`: resolve URL → fetch JD → enrichment gate → fit-score → promote |
-| `apply_engine/builder/` | `build`: profile + JD → `claude -p` → tailored résumé/cover PDFs |
-| `apply_engine/adapters/` | `apply`: one module per ATS backend + generic fallback |
-| `apply_engine/converge.py` | Fill-and-verify loop until the form is complete |
-| `apply_engine/{completeness,compliance,screening,quality_judge}.py` | Deterministic gates |
-| `apply_engine/finish.py` | Submit-integrity check + stage-to-brink (never submits) |
-| `apply_engine/engage/` | `engage`: autonomous daily routine — hygiene + stage-to-brink, journal + rollback |
-| `apply_engine/tests/` | 100+ test files; `tests/fixtures/` real-ATS HTML |
-| `examples/` | Sample job, profile, holding, rubric, contacts to copy and fill in |
+| `AGENTS.md`, `playbooks/`, `skills/career-engine/SKILL.md` | instructions for AI agents (any harness) |
+| `apply_engine/onboard/` | `init` / `questions` / `answer` / `doctor` / `add-job` |
+| `apply_engine/backends.py` | which AI drafts: Claude, Codex, Gemini, any OpenAI-compatible API, any CLI |
+| `apply_engine/source/`, `qualify/` | find postings; fetch, score and promote them |
+| `apply_engine/builder/` | tailored resume + cover letter to PDF |
+| `apply_engine/adapters/`, `converge.py`, `finish.py` | per-ATS form filling, fill-and-verify loop, stop-before-submit |
+| `apply_engine/{completeness,compliance,screening,quality_judge}.py` | the fixed-rule gates |
+| `apply_engine/engage/` | the daily routine |
+| `apply_engine/skills/` | the prompts the engine uses (plain markdown) |
+| `examples/` | the fictional sample profile and files |
 
 ## About
 
-Built by **Jordan Bradshaw** — an R&D / simulation engineer (FEA, design optimization) who builds
-multi-agent AI systems that do real work autonomously. This is the "ships real, tested product" tool
-from a broader personal multi-agent system, [ARIA](https://github.com/jobradshaw98-dude/aria-fleet).
-
-*(The sample applicant "Sam Rivera" throughout the examples is fictional — see the note at the top.)*
+Built by **Jordan Bradshaw**, an R&D / simulation engineer who builds multi-agent AI systems that
+do real work. career-engine is the job-search part of a larger personal agent system,
+[ARIA](https://github.com/jobradshaw98-dude/aria-fleet).
 
 ## License
 

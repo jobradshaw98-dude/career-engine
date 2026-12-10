@@ -50,7 +50,7 @@ def _blocker(answered_at=None, notified_tg=False, question="Are you authorized t
         "question": question,
         "options": ["Yes", "No"],
         "free_text_ok": False,
-        "answer_target": {"kind": "needs_sam", "qkey": "areyouauthorizedtoworkinth"},
+        "answer_target": {"kind": "needs_you", "qkey": "areyouauthorizedtoworkinth"},
         "answered_at": answered_at,
         "notified": {"telegram": notified_tg, "dashboard_badge": False},
     }
@@ -61,7 +61,7 @@ def _record(**blk_kwargs):
         "job_id": "JOB-210",
         "company": "Acme Corp",
         "role": "Applied AI Engineer",
-        "status": "needs_sam",
+        "status": "needs_you",
         "human_blocker": _blocker(**blk_kwargs),
     }
 

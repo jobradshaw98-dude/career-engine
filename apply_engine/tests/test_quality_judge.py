@@ -216,7 +216,7 @@ def _ready(**over):
         "job_id": "JOB-1", "status": "ready_to_submit", "submitted": False,
         "url": "https://boards.greenhouse.io/acme/jobs/1",
         "work_auth": [{"field": "sponsor", "answer": "No"}],
-        "custom_qs": [], "unfilled_required": [], "needs_sam": [],
+        "custom_qs": [], "unfilled_required": [], "needs_you": [],
         "audit": {"verdict": "PASS", "judge_ran": True, "gate_blocks": 0, "findings": []},
         "quality_audit": {"verdict": "PASS", "judge_ran": True, "dimensions": {}},
     }

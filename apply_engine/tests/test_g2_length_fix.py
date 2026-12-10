@@ -183,7 +183,7 @@ def _record(appdir: Path, essay_value: str) -> dict:
         "work_auth": [{"field": "sponsor", "answer": "No"}],
         "custom_qs": [{"q": "Why Anthropic?", "kind": "essay", "status": "answered",
                        "value": essay_value}],
-        "unfilled_required": [], "needs_sam": [],
+        "unfilled_required": [], "needs_you": [],
         "audit": {"verdict": "PASS", "judge_ran": True, "findings": [],
                   "gate_blocks": 0, "block_findings": 0},
         "quality_audit": {"verdict": "PASS", "judge_ran": True, "calibration": []},

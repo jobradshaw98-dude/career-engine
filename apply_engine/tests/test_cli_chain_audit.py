@@ -130,9 +130,9 @@ def test_chain_skips_when_not_answer_run(tmp_path, monkeypatch):
     assert cli.chain_accuracy_review(out, answered=False) is None
 
 
-def test_chain_skips_on_needs_sam_stage(tmp_path, monkeypatch):
-    # A needs_sam stage never produced a review-ready record -> no audit fabricated.
-    out = _Outcome(status="needs_sam", generated=_drafted_qs())
+def test_chain_skips_on_needs_you_stage(tmp_path, monkeypatch):
+    # A needs_you stage never produced a review-ready record -> no audit fabricated.
+    out = _Outcome(status="needs_you", generated=_drafted_qs())
     _stage(tmp_path, monkeypatch, out)
     import apply_engine.refresh_audit as ra
     monkeypatch.setattr(ra, "refresh",

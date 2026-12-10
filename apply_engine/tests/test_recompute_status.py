@@ -29,10 +29,10 @@ def _rec(**over):
         "job_id": "JOB-1",
         "status": "needs_input",
         "submitted": False,
-        "needs_sam": [],
+        "needs_you": [],
         "custom_qs": [
             {"q": "Why us?", "status": "drafted", "value": "Because mission."},
-            {"q": "Office days?", "status": "answered", "value": "Yes", "answered_by": "sam"},
+            {"q": "Office days?", "status": "answered", "value": "Yes", "answered_by": "user"},
         ],
         "audit": {"verdict": "PASS"},
         # quality judge is the SECOND gate (mirrors finish.can_submit). A clean record carries a
@@ -52,14 +52,14 @@ def test_needs_input_custom_q_blocks():
     assert recompute_status(rec) == "needs_input"
 
 
-def test_needs_sam_item_blocks():
-    rec = _rec(needs_sam=["Country", "Some required field"])
+def test_needs_you_item_blocks():
+    rec = _rec(needs_you=["Country", "Some required field"])
     assert recompute_status(rec) == "needs_input"
 
 
 def test_legacy_unfilled_required_blocks():
-    # Older records used the unfilled_required key instead of needs_sam.
-    rec = _rec(needs_sam=[], unfilled_required=["Cover letter"])
+    # Older records used the unfilled_required key instead of needs_you.
+    rec = _rec(needs_you=[], unfilled_required=["Cover letter"])
     assert recompute_status(rec) == "needs_input"
 
 
@@ -150,17 +150,17 @@ def test_quality_flag_is_review_ready():
 # --------------------------------------------------------------------------------------
 
 def test_submitted_record_untouched_even_with_blockers():
-    rec = _rec(submitted=True, status="submitted", needs_sam=["still open"])
+    rec = _rec(submitted=True, status="submitted", needs_you=["still open"])
     assert recompute_status(rec) == "submitted"
 
 
 def test_ready_to_submit_downgraded_when_blocker_appears():
     # TWO-WAY VALVE (2026-06-16): a record already at ready_to_submit MUST be downgraded to
-    # needs_sam when a blocker is present in its stored state — otherwise the dashboard shows a
+    # needs_you when a blocker is present in its stored state — otherwise the dashboard shows a
     # green "ready" while finish.can_submit refuses the submit (the JOB-293 Future false-ready). The
     # blocker check mirrors can_submit, so a downgrade here means the submit gate would refuse too.
-    rec = _rec(status="ready_to_submit", needs_sam=["a blocker"])
-    assert recompute_status(rec) == "needs_sam"
+    rec = _rec(status="ready_to_submit", needs_you=["a blocker"])
+    assert recompute_status(rec) == "needs_you"
 
 
 def test_ready_to_submit_NOT_downgraded_on_llm_blocked_only():
@@ -178,7 +178,7 @@ def test_ready_to_submit_downgraded_on_deterministic_gate_block():
     # MUST still be downgraded — the deterministic gate is the one content gate that still blocks.
     rec = _rec(status="ready_to_submit")
     rec["audit"] = {"verdict": "BLOCKED", "gate_blocks": 1}
-    assert recompute_status(rec) == "needs_sam"
+    assert recompute_status(rec) == "needs_you"
 
 
 def test_ready_to_submit_kept_when_no_blocker():
@@ -193,8 +193,8 @@ def test_error_status_can_recompute_to_ready():
     assert recompute_status(rec) == REVIEW_READY
 
 
-def test_needs_sam_status_can_recompute_to_ready():
-    rec = _rec(status="needs_sam")
+def test_needs_you_status_can_recompute_to_ready():
+    rec = _rec(status="needs_you")
     assert recompute_status(rec) == REVIEW_READY
 
 
@@ -216,7 +216,7 @@ def test_apply_recompute_persists_flip(tmp_path):
 
 def test_apply_recompute_noop_when_blocked(tmp_path):
     mp = tmp_path / "staged_applications.json"
-    rec = _rec(job_id="JOB-1", needs_sam=["open item"])
+    rec = _rec(job_id="JOB-1", needs_you=["open item"])
     mp.write_text(json.dumps([rec], indent=2), encoding="utf-8")
     new = apply_recompute(mp, "JOB-1")
     assert new == "needs_input"
@@ -235,7 +235,7 @@ def test_apply_recompute_missing_manifest_returns_none(tmp_path):
 
 def test_apply_recompute_leaves_other_records_untouched(tmp_path):
     mp = tmp_path / "staged_applications.json"
-    other = {"job_id": "JOB-2", "status": "needs_input", "needs_sam": ["still open"]}
+    other = {"job_id": "JOB-2", "status": "needs_input", "needs_you": ["still open"]}
     mp.write_text(json.dumps([_rec(job_id="JOB-1"), other], indent=2), encoding="utf-8")
     apply_recompute(mp, "JOB-1")
     data = json.loads(mp.read_text())
@@ -248,14 +248,14 @@ def test_apply_recompute_leaves_other_records_untouched(tmp_path):
 # --------------------------------------------------------------------------------------
 
 def _seed_one_open(tmp_path):
-    """A record that is one --provide away from review-ready: a single open needs_sam item,
+    """A record that is one --provide away from review-ready: a single open needs_you item,
     all custom_qs drafted/answered, audit PASS."""
     apps = [{
         "job_id": "JOB-900",
         "company": "TestCo",
         "status": "needs_input",
         "submitted": False,
-        "needs_sam": ["Are you able to commit to being in the office 3x per week?"],
+        "needs_you": ["Are you able to commit to being in the office 3x per week?"],
         "custom_qs": [
             {"q": "Why do you want to work here?", "kind": "essay",
              "status": "drafted", "value": "A solid drafted answer."},
@@ -292,8 +292,8 @@ def test_provide_last_open_question_flips_status(tmp_path, monkeypatch):
     assert rc == 0
     app = next(a for a in json.loads(mp.read_text(encoding="utf-8"))
                if a.get("job_id") == "JOB-900")
-    # needs_sam pruned to empty AND status recomputed to review-ready in the same write.
-    assert app["needs_sam"] == []
+    # needs_you pruned to empty AND status recomputed to review-ready in the same write.
+    assert app["needs_you"] == []
     assert app["status"] == REVIEW_READY
 
 
@@ -301,7 +301,7 @@ def test_provide_with_another_open_item_stays_needs_input(tmp_path, monkeypatch)
     mp = _seed_one_open(tmp_path)
     # add a SECOND open item that this provide won't answer
     data = json.loads(mp.read_text(encoding="utf-8"))
-    data[0]["needs_sam"].append("Country")
+    data[0]["needs_you"].append("Country")
     mp.write_text(json.dumps(data, indent=2), encoding="utf-8")
     _wire_no_llm(tmp_path, monkeypatch)
 
@@ -312,5 +312,5 @@ def test_provide_with_another_open_item_stays_needs_input(tmp_path, monkeypatch)
     ])
     app = next(a for a in json.loads(mp.read_text(encoding="utf-8"))
                if a.get("job_id") == "JOB-900")
-    assert "Country" in app["needs_sam"]
+    assert "Country" in app["needs_you"]
     assert app["status"] == "needs_input"  # still blocked by the remaining item

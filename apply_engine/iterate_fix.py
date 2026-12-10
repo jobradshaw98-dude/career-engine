@@ -160,9 +160,11 @@ def _heuristic_class(finding):
         return UNSUPPORTABLE
     blob = " ".join(str(finding.get(k, "")) for k in ("issue", "fix", "offending_text")).lower()
     human_markers = (
-        "only sam", "sam can confirm", "sam to confirm", "needs sam",
-        "cannot confirm", "can't confirm", "unverifiable", "unconfirmed", "ask sam",
+        "only the user", "the user can confirm", "the user to confirm", "needs the user",
+        "cannot confirm", "can't confirm", "unverifiable", "unconfirmed", "ask the user",
+        "only the applicant", "ask the applicant", "only the candidate", "ask the candidate",
         "his actual experience", "whether he", "did he", "does he actually",
+        "their actual experience", "whether they", "did they", "do they actually",
     )
     if any(m in blob for m in human_markers):
         return HUMAN_ONLY

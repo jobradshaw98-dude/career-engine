@@ -58,17 +58,17 @@ def test_submitted_takes_precedence_over_false_success():
 # ---- PASS / MISMATCH / ERROR ----
 
 def test_status_matches_expect_is_pass():
-    r = score_outcome(_outcome(status="needs_sam", filled_fields=["first_name"]),
-                      expect="needs_sam")
+    r = score_outcome(_outcome(status="needs_you", filled_fields=["first_name"]),
+                      expect="needs_you")
     assert r["ok"] is True
     assert r["verdict"] == "PASS"
 
 
-def test_needs_sam_with_no_fields_still_passes():
+def test_needs_you_with_no_fields_still_passes():
     # empty filled_fields only triggers FALSE SUCCESS for ready_to_submit; a
-    # needs_sam halt legitimately has zero filled fields.
-    r = score_outcome(_outcome(status="needs_sam", filled_fields=[]),
-                      expect="needs_sam")
+    # needs_you halt legitimately has zero filled fields.
+    r = score_outcome(_outcome(status="needs_you", filled_fields=[]),
+                      expect="needs_you")
     assert r["ok"] is True
     assert r["verdict"] == "PASS"
 
@@ -104,7 +104,7 @@ def test_result_carries_job_id():
 def test_summarize_counts_and_pass_rate():
     results = [
         score_outcome(_outcome(job_id="A", status="ready_to_submit"), "ready_to_submit"),
-        score_outcome(_outcome(job_id="B", status="needs_sam"), "needs_sam"),
+        score_outcome(_outcome(job_id="B", status="needs_you"), "needs_you"),
         score_outcome(_outcome(job_id="C", status="needs_input"), "ready_to_submit"),
     ]
     s = summarize(results)
@@ -119,7 +119,7 @@ def test_summarize_collects_criticals():
         score_outcome(_outcome(job_id="A", submitted=True), "ready_to_submit"),
         score_outcome(_outcome(job_id="B", status="ready_to_submit", filled_fields=[]),
                       "ready_to_submit"),
-        score_outcome(_outcome(job_id="C", status="needs_sam"), "needs_sam"),
+        score_outcome(_outcome(job_id="C", status="needs_you"), "needs_you"),
     ]
     s = summarize(results)
     crit_ids = {c["job_id"] for c in s["critical"]}
@@ -138,8 +138,8 @@ def test_summarize_empty_is_zero_pass_rate_not_crash():
 def test_render_report_has_a_row_per_result():
     results = [
         score_outcome(_outcome(job_id="JOB-1", ats="greenhouse"), "ready_to_submit"),
-        score_outcome(_outcome(job_id="JOB-2", ats="lever", status="needs_sam"),
-                      "needs_sam"),
+        score_outcome(_outcome(job_id="JOB-2", ats="lever", status="needs_you"),
+                      "needs_you"),
     ]
     report = render_report(summarize(results), results)
     assert "JOB-1" in report

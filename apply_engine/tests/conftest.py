@@ -120,6 +120,47 @@ def _isolate_manifest(tmp_path_factory, monkeypatch):
         pass
 
 
+_BACKEND_ENV = ("CAREER_ENGINE_LLM", "CAREER_ENGINE_MODEL", "CAREER_ENGINE_LLM_CMD",
+                "CAREER_ENGINE_BASE_URL", "CAREER_ENGINE_API_KEY", "OPENAI_API_KEY",
+                "XAI_API_KEY", "OPENROUTER_API_KEY")
+
+
+@pytest.fixture(autouse=True)
+def _isolate_backend_env(monkeypatch):
+    """A developer's own API keys / backend choice must not change which AI the tests think is
+    available (tests fake every model call; none may reach a real one)."""
+    for k in _BACKEND_ENV:
+        monkeypatch.delenv(k, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _cleared_applicant(request, monkeypatch):
+    """Most tests exercise the form-fill path for an applicant who IS authorized and needs no
+    sponsorship (the sample applicant). Tests of the profile check itself opt out with
+    @pytest.mark.real_work_auth."""
+    if "real_work_auth" in request.keywords:
+        return
+    from apply_engine import work_auth
+    monkeypatch.setattr(work_auth, "_applicant_cleared", lambda: True)
+
+
+@pytest.fixture(autouse=True)
+def _block_live_model_calls(request, monkeypatch):
+    """No test may reach a real model. The backend layer's two exits (a subprocess and an HTTP
+    request) raise here; tests that exercise a backend patch these themselves."""
+    if "llm" in request.keywords:
+        return
+    from apply_engine import backends
+
+    def _no_subprocess(*a, **k):
+        raise backends.LLMUnavailable("live model subprocess blocked in tests")
+
+    def _no_http(*a, **k):
+        raise backends.LLMUnavailable("live model HTTP call blocked in tests")
+    monkeypatch.setattr(backends, "_run", _no_subprocess)
+    monkeypatch.setattr(backends.urllib.request, "urlopen", _no_http)
+
+
 @pytest.fixture(scope="session")
 def fixture_server():
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(FIX))

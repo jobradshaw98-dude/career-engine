@@ -7,9 +7,11 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
         python-version: ["3.11", "3.12"]
     steps:
       - uses: actions/checkout@v4
@@ -22,3 +24,7 @@ jobs:
           pip install -e ".[test]"
       - name: Test (offline, no API key / browser / network)
         run: pytest -q
+      - name: CLI smoke (fresh install, no setup)
+        run: |
+          career-engine
+          career-engine doctor || true

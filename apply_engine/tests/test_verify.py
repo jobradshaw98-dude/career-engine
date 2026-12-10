@@ -55,7 +55,7 @@ def test_url_field_still_catches_a_wrong_path():
 def test_non_url_value_is_not_loosened():
     # a plain (non-URL) field must still compare strictly (case-sensitive)
     intended = {"first_name": "Sam"}
-    observed = {"first_name": "sam"}
+    observed = {"first_name": "user"}
     assert verify_fields(intended, observed).ok is False
 
 

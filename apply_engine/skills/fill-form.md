@@ -104,7 +104,7 @@ The JSON uses these exact shapes (mirrors what the deterministic engine writes):
   "job_id": "JOB-NNN", "company": "...", "role": "...", "url": "...", "ats": "workday",
   "status": "ready_to_submit",
   "filled_fields": ["step1: country=United States", "step3 Q1 18-or-older=Yes"],
-  "custom_qs":     [{"q": "Desired salary", "kind": "text", "status": "answered", "reason": "", "value": "125000", "answered_by": "sam"}],
+  "custom_qs":     [{"q": "Desired salary", "kind": "text", "status": "answered", "reason": "", "value": "125000", "answered_by": "user"}],
   "work_auth":     [{"q": "Authorized to work in the US without sponsorship?", "field": "authorized_no_sponsorship", "answer": "Yes"}],
   "uploaded_docs": [{"doc": "resume", "path": "C:\\...\\APPLICANT_Resume.pdf", "name": "APPLICANT_Resume.pdf"}]
 }

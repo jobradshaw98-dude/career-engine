@@ -44,7 +44,7 @@ def main(argv=None) -> int:
                     help="Which document(s) to generate (default: both)")
     ap.add_argument("--out", default="", help="Output directory (default: ./out/<job-id>)")
     ap.add_argument("--profile", default="", help="Path to your profile.json (default: builder/profile.json)")
-    ap.add_argument("--model", default="sonnet", help="Claude model for `claude -p` (default: sonnet)")
+    ap.add_argument("--model", default="sonnet", help="model name; Claude tiers (sonnet/opus/haiku) are mapped per backend (default: sonnet)")
     args = ap.parse_args(argv)
 
     job = _job_from_args(args)

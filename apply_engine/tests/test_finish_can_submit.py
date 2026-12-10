@@ -28,7 +28,7 @@ def _ready_record(**over):
         "work_auth": [{"field": "sponsor", "q": "Require sponsorship?", "answer": "No"}],
         "custom_qs": [],
         "unfilled_required": [],
-        "needs_sam": [],
+        "needs_you": [],
         "audit": {"verdict": "PASS", "judge_ran": True, "findings": []},
         "quality_audit": {"verdict": "PASS", "judge_ran": True, "dimensions": {}},
     }
@@ -226,10 +226,10 @@ def test_quality_flag_clears():
 
 # ---- refusal: non-review-ready status ----
 
-@pytest.mark.parametrize("status", ["needs_input", "needs_sam", "error"])
+@pytest.mark.parametrize("status", ["needs_input", "needs_you", "error"])
 def test_refuse_not_review_ready_status(status):
     # clear unrelated refusal sources so status is the cause under test
-    rec = _ready_record(status=status, needs_sam=[], unfilled_required=[])
+    rec = _ready_record(status=status, needs_you=[], unfilled_required=[])
     ok, reason = can_submit(rec)
     assert ok is False
     assert status in reason
@@ -244,9 +244,9 @@ def test_refuse_unfilled_required():
     assert "required field" in reason
 
 
-def test_refuse_unfilled_required_via_needs_sam_key():
-    # records written by the manifest carry needs_sam, not unfilled_required
-    rec = _ready_record(unfilled_required=[], needs_sam=["Cover letter"])
+def test_refuse_unfilled_required_via_needs_you_key():
+    # records written by the manifest carry needs_you, not unfilled_required
+    rec = _ready_record(unfilled_required=[], needs_you=["Cover letter"])
     ok, reason = can_submit(rec)
     assert ok is False
     assert "required field" in reason
@@ -291,11 +291,11 @@ def test_refuse_work_auth_ambiguous_snippet():
 
 
 def test_refuse_unanswered_work_auth_left_for_sam():
-    # a work-auth question slipped through to the user: classified halt text in needs_sam.
+    # a work-auth question slipped through to the user: classified halt text in needs_you.
     # Use a status that is NOT in the not-ready set so this branch is the proven cause,
     # and keep unfilled_required empty so it isn't the earlier refusal.
     rec = _ready_record(status="ready_to_submit", unfilled_required=[], work_auth=[],
-                        needs_sam=["Are you a U.S. citizen?"])
+                        needs_you=["Are you a U.S. citizen?"])
     ok, reason = can_submit(rec)
     assert ok is False
     # citizenship classifies as a work-auth HALT

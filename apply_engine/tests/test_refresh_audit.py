@@ -300,7 +300,7 @@ def test_refresh_zero_custom_answers_is_submittable(tmp_path):
     prior = {"app_id": "JOB-200", "verdict": "BLOCKED", "gate_blocks": 0, "findings": []}
     mp = tmp_path / "staged_applications.json"
     rec = {"job_id": "JOB-200", "company": "Acme", "custom_qs": [], "audit": prior,
-           "status": "ready_to_submit", "submitted": False, "needs_sam": [],
+           "status": "ready_to_submit", "submitted": False, "needs_you": [],
            "unfilled_required": [], "work_auth_ok": True}
     mp.write_text(json.dumps([rec], indent=2), encoding="utf-8")
     # Inject a tailored package + a fake quality judge so the SECOND (quality) gate also clears —
@@ -343,7 +343,7 @@ def test_refresh_judge_unavailable_is_advisory_not_a_submit_block(tmp_path):
     rec = {"job_id": "JOB-201", "company": "Acme",
            "custom_qs": [{"q": "Why us?", "status": "answered", "value": "a clean answer"}],
            "audit": prior, "status": "ready_to_submit", "submitted": False,
-           "needs_sam": [], "unfilled_required": [], "work_auth_ok": True}
+           "needs_you": [], "unfilled_required": [], "work_auth_ok": True}
     mp.write_text(json.dumps([rec], indent=2), encoding="utf-8")
     out = refresh("JOB-201", manifest_path=mp,
                   gate_fn=lambda t: [], llm=dead_judge, ledger="LEDGER")
@@ -382,7 +382,7 @@ def _write_manifest_with_quality(tmp_path, custom_qs, prior_audit, quality_audit
     rec = {"job_id": "JOB-300", "company": "Acme", "custom_qs": custom_qs,
            "audit": prior_audit, "quality_audit": quality_audit,
            "status": "ready_to_submit", "submitted": False,
-           "needs_sam": [], "unfilled_required": []}
+           "needs_you": [], "unfilled_required": []}
     mp.write_text(json.dumps([rec], indent=2), encoding="utf-8")
     return mp
 
@@ -469,7 +469,7 @@ def test_refresh_recheck_calibration_advances_both_stamps_and_freezes_dims(tmp_p
            "custom_qs": [{"q": "Why us?", "status": "answered", "value": "clean"}],
            "audit": prior, "quality_audit": stored_quality,
            "status": "ready_to_submit", "submitted": False,
-           "needs_sam": [], "unfilled_required": []}
+           "needs_you": [], "unfilled_required": []}
     mp.write_text(json.dumps([rec], indent=2), encoding="utf-8")
 
     calls = []
@@ -512,7 +512,7 @@ def test_refresh_recheck_calibration_introduced_violation_fails(tmp_path):
     rec = {"job_id": "JOB-311", "company": "Acme", "custom_qs": [],
            "audit": prior, "quality_audit": stored_quality,
            "status": "ready_to_submit", "submitted": False,
-           "needs_sam": [], "unfilled_required": []}
+           "needs_you": [], "unfilled_required": []}
     mp.write_text(json.dumps([rec], indent=2), encoding="utf-8")
     cal_fail = json.dumps({"calibration": [{"type": "coding_fluency", "where": "resume",
                                             "evidence": "proficient in Python",
@@ -536,7 +536,7 @@ def test_refresh_recheck_calibration_skipped_without_prior_quality(tmp_path):
     mp = tmp_path / "staged_applications.json"
     rec = {"job_id": "JOB-312", "company": "Acme", "custom_qs": [], "audit": prior,
            "status": "ready_to_submit", "submitted": False,
-           "needs_sam": [], "unfilled_required": []}
+           "needs_you": [], "unfilled_required": []}
     mp.write_text(json.dumps([rec], indent=2), encoding="utf-8")
 
     def loud_llm(_):

@@ -746,7 +746,7 @@ class WorkdayAdapter(FormAdapterBase):
         predicate) on it — this method only EXTRACTS the answer text, it does not judge it.
 
         Returns the question+answer snippet, or None if no such text is present (which the
-        caller treats as ambiguous -> needs_sam, the fail-safe). The window is kept tight
+        caller treats as ambiguous -> needs_you, the fail-safe). The window is kept tight
         (the question line plus its immediate answer) so unrelated downstream copy can't leak
         a stray token into the predicate."""
         try:

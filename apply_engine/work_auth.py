@@ -73,7 +73,7 @@ def verify_sponsorship_answer(answer_text: str) -> WorkAuthVerify:
               explicit negative. An explicit affirmative always loses.
       * PASS  if there is an explicit negative ("No", "do not need", "will not require",
               "without") tied to a sponsorship/auth context, and no bare "Yes" answer.
-      * AMBIGUOUS otherwise — the caller escalates (needs_sam), never false-passes.
+      * AMBIGUOUS otherwise — the caller escalates (needs_you), never false-passes.
     """
     t = (answer_text or "").strip()
     if not t:
@@ -112,7 +112,34 @@ _AUTHORIZED = ("authorized to work", "legally authorized", "work authorization",
 _VISA = ("visa", "immigration status", "work permit")
 
 
+_YES = {"yes", "y", "true", "1"}
+_NO = {"no", "n", "false", "0"}
+
+
+def _applicant_cleared() -> bool:
+    """True only when the applicant's own profile says: authorized to work = yes AND requires
+    sponsorship = no. The automatic yes/no answers below are only truthful for that person; anyone
+    else (or anyone who has not said) gets every work-auth question handed back to them."""
+    import json
+    from . import config
+    try:
+        prof = json.loads(config.PROFILE_JSON.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    auth = str(prof.get("work_authorized", "")).strip().lower()
+    spons = str(prof.get("requires_sponsorship", "")).strip().lower()
+    return auth in _YES and spons in _NO
+
+
 def classify_work_auth(question: str) -> WorkAuthDecision:
+    decision = _classify_question(question)
+    if decision in (WorkAuthDecision.AUTHORIZED_NO_SPONSORSHIP, WorkAuthDecision.SPONSORSHIP_NO,
+                    WorkAuthDecision.AUTHORIZED_YES) and not _applicant_cleared():
+        return WorkAuthDecision.HALT
+    return decision
+
+
+def _classify_question(question: str) -> WorkAuthDecision:
     t = (question or "").lower()
 
     has_citizen = any(k in t for k in _CITIZEN)

@@ -13,7 +13,7 @@ from .orchestrator import apply_to_job
 from .liveness import check_posting_liveness  # Bug #3 pre-flight (used in main())
 
 # the statuses that represent a SUCCESSFUL stage (a clean record reached the review brink).
-# needs_sam / needs_input / error / skipped are NOT successful stages and must NOT trigger
+# needs_you / needs_input / error / skipped are NOT successful stages and must NOT trigger
 # an accuracy review (there is nothing review-ready to audit).
 _STAGE_SUCCESS = {"ready_to_submit"}
 
@@ -213,7 +213,7 @@ def chain_accuracy_review(outcome, *, answered: bool) -> Optional[str]:
 
     Guards (run the review only when it is meaningful):
       * answered           — the run was an --answer run (otherwise no answers were drafted).
-      * outcome.status is a SUCCESSFUL stage (ready_to_submit). A needs_sam / needs_input /
+      * outcome.status is a SUCCESSFUL stage (ready_to_submit). A needs_you / needs_input /
         error / skipped stage never produced a review-ready record, so there is nothing to audit
         — we must not fabricate a verdict for it.
       * the freshly-written manifest record actually has FILLED custom answers (drafts_for_audit
@@ -309,7 +309,7 @@ def _converge_after_stage(outcome, *, answered: bool) -> Optional[str]:
         # dry / non-answer stage: keep the original single-pass behaviour (it no-ops here anyway).
         return chain_accuracy_review(outcome, answered=False)
     job_id = getattr(outcome, "status", "") in _STAGE_SUCCESS and (getattr(outcome, "job_id", "") or "")
-    # Only a SUCCESSFUL stage produced a review-ready record to converge; a needs_sam/error stage
+    # Only a SUCCESSFUL stage produced a review-ready record to converge; a needs_you/error stage
     # has nothing to converge (the loop's own guard also enforces this, but short-circuit cleanly).
     if not job_id:
         return None
@@ -348,10 +348,10 @@ def _reconcile_ready_status(job_id: str, *, converge_tag: str = "") -> Optional[
     finish.can_submit is the SINGLE SOURCE OF TRUTH — we do NOT re-derive the conditions here, and we
     NEVER alter can_submit's fail-closed behaviour. This is purely a status reconciliation.
 
-    Downgrade target = `needs_sam` (not `needs_input`): `needs_input` connotes a specific required
+    Downgrade target = `needs_you` (not `needs_input`): `needs_input` connotes a specific required
     form FIELD still needs a value, whereas the failure here is "the mandatory accuracy review didn't
     run or didn't pass" — a human-review condition. Both are in finish._NOT_REVIEW_READY (the
-    dashboard treats them identically as not-review-ready), but `needs_sam` reads truthfully.
+    dashboard treats them identically as not-review-ready), but `needs_you` reads truthfully.
 
     ONE-WAY DOWNGRADE: only acts on a record currently at ready_to_submit; a non-ready status is left
     untouched (recompute_status is the monotonic UPGRADE valve — this is its downgrade counterpart). A
@@ -401,7 +401,7 @@ def _reconcile_ready_status(job_id: str, *, converge_tag: str = "") -> Optional[
                     fresh_ok, fresh_reason = can_submit(entry)
                     if fresh_ok:
                         return "ready_to_submit"
-                    entry["status"] = "needs_sam"
+                    entry["status"] = "needs_you"
                     reason = fresh_reason or reason
                     break
             tmp = manifest.with_suffix(manifest.suffix + ".tmp")
@@ -409,9 +409,9 @@ def _reconcile_ready_status(job_id: str, *, converge_tag: str = "") -> Optional[
             os.replace(tmp, manifest)
     except Exception:  # noqa: BLE001 — never fail the stage on a reconciliation hiccup
         return current
-    print(f"  status reconciled: ready_to_submit -> needs_sam "
+    print(f"  status reconciled: ready_to_submit -> needs_you "
           f"(converge={converge_tag or '?'}; can_submit refused: {reason})")
-    return "needs_sam"
+    return "needs_you"
 
 
 def _app_record_for(job_id: str) -> Optional[dict]:
@@ -557,8 +557,8 @@ def main(argv=None) -> int:
             is_closed, why = (False, "")
         if is_closed:
             reason = why or "posting closed — remove/re-source"
-            print(f"  HALT (needs_sam): {reason} [liveness pre-flight, before tailoring]")
-            record_status(config.APPLICATIONS_JSON, job_id=args.job, status="needs_sam",
+            print(f"  HALT (needs_you): {reason} [liveness pre-flight, before tailoring]")
+            record_status(config.APPLICATIONS_JSON, job_id=args.job, status="needs_you",
                           run_dir="", note=reason)
             return 2
 

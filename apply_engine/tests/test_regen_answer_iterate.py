@@ -157,7 +157,7 @@ def test_classification_human_only(tmp_path, monkeypatch):
     def _factory(*a, **k):
         def _fn(prompt):
             if '"class"' in prompt:           # classification call
-                return '{"class":"human_only","why":"only Sam can confirm this experience"}'
+                return '{"class":"human_only","why":"only the user can confirm this experience"}'
             if "Return ONLY a JSON array" in prompt:   # self-audit -> one structured finding
                 return ('[{"offending_text":"led a team of 12","issue":"team size not in ledger",'
                         '"fix":"confirm with the user"}]')

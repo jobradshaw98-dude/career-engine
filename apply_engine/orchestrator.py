@@ -43,7 +43,7 @@ CLOSED_BODY_SIGNALS = (
 @dataclass
 class JobOutcome:
     job_id: str
-    status: str           # ready_to_submit | needs_input | needs_sam | skipped | error
+    status: str           # ready_to_submit | needs_input | needs_you | skipped | error
     submitted: bool = False
     verify_ok: bool = False
     run_dir: str = ""
@@ -111,12 +111,12 @@ def _qkey(s):
 def _load_provided_answers(job_id):
     """Read-only, best-effort: load the prior staged record for `job_id` and return a
     map {qkey(label) -> provided_value} for every custom_q the user answered himself
-    (answered_by == "sam") with a non-empty value.
+    (answered_by == "user") with a non-empty value.
 
     This is what lets a re-stage CONSUME an answer the user supplied via
     `python -m apply_engine.regen_answer <job> --question ... --provide ...` instead of
     re-extracting the question and re-declining it (the bug). `--provide` writes onto the
-    custom_q: value (or values for multi), status="answered", answered_by="sam". We key
+    custom_q: value (or values for multi), status="answered", answered_by="user". We key
     by the SAME _qkey on the stored question text `q` so the live-form label matches.
 
     Missing file / missing record / malformed manifest -> empty map (NEVER crash): with no
@@ -135,7 +135,7 @@ def _load_provided_answers(job_id):
         for q in (rec.get("custom_qs") or []):
             if not isinstance(q, dict):
                 continue
-            if (q.get("answered_by") or "").strip().lower() != "sam":
+            if (q.get("answered_by") or "").strip().lower() != "user":
                 continue
             label = q.get("q", "")
             # value is the canonical single field --provide always sets (it also sets a
@@ -219,7 +219,7 @@ def _stage_multi_step(adapter, page, answers, job, ctx, out: "JobOutcome",
 
     ready_to_submit ONLY if it reached review AND there are no blocking escalations AND
     the staged work-auth answer verified as a no-red-flag ("No" to sponsorship). Otherwise
-    needs_input / needs_sam with the escalations surfaced in halt_reason. Never submits.
+    needs_input / needs_you with the escalations surfaced in halt_reason. Never submits.
 
     answer_fn/audit_fn/facts (opt-in) let the adapter resolve custom-question escalations
     via the gated grounded-choice picker; without them the adapter escalates every custom
@@ -246,7 +246,7 @@ def _stage_multi_step(adapter, page, answers, job, ctx, out: "JobOutcome",
         return out
 
     if res.get("reached") != "review":
-        out.status = "needs_sam"
+        out.status = "needs_you"
         out.halt_reason = (f"did not reach review (stopped at {res.get('reached')!r})")
         return out
 
@@ -260,12 +260,12 @@ def _stage_multi_step(adapter, page, answers, job, ctx, out: "JobOutcome",
         out.halt_reason = "questions need the user: " + "; ".join(labels[:8])
         return out
     if wa_verdict == WorkAuthVerify.FAIL:
-        out.status = "needs_sam"
+        out.status = "needs_you"
         out.halt_reason = ("staged work-auth answer reads as an AFFIRMATIVE sponsorship "
                            f"request (red flag) — needs the user (saw: {wa!r})")
         return out
     if wa_verdict != WorkAuthVerify.PASS:
-        out.status = "needs_sam"
+        out.status = "needs_you"
         out.halt_reason = ("could not verify the staged work-auth answer on the review "
                            f"page (saw: {wa!r})")
         return out
@@ -428,7 +428,7 @@ def _apply_to_job(job: dict, answers, runs_root: Path, profile_dir: Path,
             if kind == AtsKind.LINKEDIN:
                 target = resolve_linkedin(page)
                 if target == EASY_APPLY:
-                    out.status = "needs_sam"
+                    out.status = "needs_you"
                     out.halt_reason = "LinkedIn Easy-Apply only — complete manually"
                     ctx.log("halt", out.halt_reason)
                     _shot(page, ctx, "easy_apply")
@@ -470,14 +470,14 @@ def _apply_to_job(job: dict, answers, runs_root: Path, profile_dir: Path,
 
             # ---- empty-fill guard: zero fields filled is NOT a staged application ----
             if not intended and not extra:
-                out.status = "needs_sam"
+                out.status = "needs_you"
                 label, reason = _classify_no_form(page, url, kind)
                 out.outcome = label
                 out.halt_reason = reason
                 ctx.log("halt", reason, outcome=label)
                 # escalate/zero_fields: bad sourcing or unsupported ATS — not an answerable question.
                 _halt("zero_fields", code_source="orchestrator.py:327",
-                      code_snippet="if not intended and not extra: out.status='needs_sam'")
+                      code_snippet="if not intended and not extra: out.status='needs_you'")
                 return out
 
             # ---- not-an-application guard: a lone email box on a non-ATS page is a NEWSLETTER /
@@ -489,7 +489,7 @@ def _apply_to_job(job: dict, answers, runs_root: Path, profile_dir: Path,
             meaningful = set(out.filled_fields) - {"email"}
             resume_ok = getattr(adapter, "resume_attached_ok", None) is True
             if kind == AtsKind.UNKNOWN and not meaningful and not resume_ok:
-                out.status = "needs_sam"
+                out.status = "needs_you"
                 out.outcome = "not_an_application"
                 out.halt_reason = ("only an email field filled on a non-ATS page — this looks like "
                                    "a newsletter/contact form on a careers page, not a job "
@@ -537,7 +537,7 @@ def _apply_to_job(job: dict, answers, runs_root: Path, profile_dir: Path,
                             f"not auto-answering: {q.label}")
                     else:
                         out.halt_reason = f"work-auth question needs the user: {q.label}"
-                    out.status = "needs_sam"
+                    out.status = "needs_you"
                     ctx.log("halt", out.halt_reason)
                     _shot(page, ctx, "halt")
                     # answerable/work_auth: an ambiguous citizenship/visa question OR a foreign-role
@@ -547,7 +547,7 @@ def _apply_to_job(job: dict, answers, runs_root: Path, profile_dir: Path,
                           code_snippet="resolve_work_auth -> NEEDS_HUMAN (citizenship/visa or geography mismatch)")
                     return out
                 if not set_ok:
-                    out.status = "needs_sam"
+                    out.status = "needs_you"
                     out.halt_reason = (f"could not set work-auth answer ({field}={ans}) on the "
                                        f"form — needs the user: {q.label}")
                     ctx.log("halt", out.halt_reason, widget=q.kind)
@@ -555,7 +555,7 @@ def _apply_to_job(job: dict, answers, runs_root: Path, profile_dir: Path,
                     # escalate/unknown_widget: a FAILED WIDGET SET is never answerable — a value
                     # the user types can't fix a DOM the engine couldn't drive (live-dom rule).
                     _halt("unknown_widget", code_source="orchestrator.py:384",
-                          code_snippet="if not set_ok: out.status='needs_sam' (work-auth set failed)")
+                          code_snippet="if not set_ok: out.status='needs_you' (work-auth set failed)")
                     return out
                 out.work_auth_answers.append({"field": field, "q": q.label, "answer": ans})
 
@@ -564,14 +564,14 @@ def _apply_to_job(job: dict, answers, runs_root: Path, profile_dir: Path,
             # screen-out gates that policy says are always answered YES (feedback_office_
             # commitment_answer). Drive them deterministically BEFORE the custom-question/LLM
             # path so they never escalate to the user. SAME verified-set discipline as work-auth:
-            # answer_yes returns a VERIFIED bool, and a failed set HALTs to needs_sam rather
+            # answer_yes returns a VERIFIED bool, and a failed set HALTs to needs_you rather
             # than recording a phantom Yes (a wrong auto-Yes here is a serious error). The
             # classifier already excludes relocation/work-auth/EEO/travel, so only true office-
             # commitment questions reach this loop.
             for q in adapter.find_office_commitment_questions(page):
                 ctx.log("office_commitment", q.label, decision="AUTO_YES", widget=q.kind)
                 if not adapter.answer_yes(page, q):
-                    out.status = "needs_sam"
+                    out.status = "needs_you"
                     out.halt_reason = ("could not set office-commitment answer (Yes) on the "
                                        f"form — needs the user: {q.label}")
                     ctx.log("halt", out.halt_reason, widget=q.kind)
@@ -590,13 +590,13 @@ def _apply_to_job(job: dict, answers, runs_root: Path, profile_dir: Path,
             out.verify_ok = vr.ok
             ctx.log("verify", "ok" if vr.ok else "mismatch", mismatches=vr.mismatches)
             if not vr.ok:
-                out.status = "needs_sam"
+                out.status = "needs_you"
                 out.halt_reason = f"verification mismatch: {vr.mismatches}"
                 _shot(page, ctx, "verify_fail")
                 # escalate/unknown_widget: a field set but did not read back — a DOM the engine
                 # can't reliably drive; perception (watched run), not a value the user types.
                 _halt("unknown_widget", code_source="orchestrator.py:432",
-                      code_snippet="if not vr.ok: out.status='needs_sam' (readback mismatch)")
+                      code_snippet="if not vr.ok: out.status='needs_you' (readback mismatch)")
                 return out
 
             # ---- draft answers to CUSTOM questions (opt-in; grounded + gated) ----
@@ -619,7 +619,7 @@ def _apply_to_job(job: dict, answers, runs_root: Path, profile_dir: Path,
                 # Before a handler runs the classifier/drafter on a question, it checks whether
                 # the user already provided an answer for it (loaded into provided_answers from the
                 # prior staged record). If so, it DRIVES that value into the live widget with the
-                # SAME driver the path uses, records it as the user's own (answered_by="sam", no
+                # SAME driver the path uses, records it as the user's own (answered_by="user", no
                 # fabrication gate), and skips the classifier. HONORS the live-dom rule: if the
                 # value will not register in the widget, we DO NOT report a phantom "answered" —
                 # the caller records fill_error/escalates exactly as it would for any failed set.
@@ -645,7 +645,7 @@ def _apply_to_job(job: dict, answers, runs_root: Path, profile_dir: Path,
                         # VERIFIED answer_yes/answer_no, no classifier. Honors the live-dom
                         # rule: a failed set is fill_error, never a phantom answered.
                         rec = {"q": q.label, "kind": "screening-yesno",
-                               "status": "answered", "answered_by": "sam", "reason": ""}
+                               "status": "answered", "answered_by": "user", "reason": ""}
                         set_ok = (adapter.answer_yes(page, q)
                                   if _pv.strip().lower() == "yes"
                                   else adapter.answer_no(page, q))
@@ -660,7 +660,7 @@ def _apply_to_job(job: dict, answers, runs_root: Path, profile_dir: Path,
                                   code_snippet="provided screening answer did not register on the widget")
                         out.generated.append(rec)
                         ctx.log("answer", q.label, status=rec["status"],
-                                qkind="screening-yesno", source="sam")
+                                qkind="screening-yesno", source="user")
                         any_answered = True
                         continue
                     ch = resolve_with_screening(q.label, ["Yes", "No"], facts, _caps,
@@ -704,7 +704,7 @@ def _apply_to_job(job: dict, answers, runs_root: Path, profile_dir: Path,
                     # the user provided this answer — type HIS text into the textarea, no drafter,
                     # no fabrication gate. Same fill driver + fill_error discipline as below.
                     rec = {"q": a.label, "kind": a.kind, "status": "answered",
-                           "answered_by": "sam", "reason": ""}
+                           "answered_by": "user", "reason": ""}
                     try:
                         page.fill(a.selector, _pv)
                         rec["value"] = _pv
@@ -713,7 +713,7 @@ def _apply_to_job(job: dict, answers, runs_root: Path, profile_dir: Path,
                         _halt("unknown_widget", code_source="orchestrator.py:provide-essay",
                               code_snippet="provided essay answer could not be typed into the widget")
                     out.generated.append(rec)
-                    ctx.log("answer", a.label, status=rec["status"], qkind=a.kind, source="sam")
+                    ctx.log("answer", a.label, status=rec["status"], qkind=a.kind, source="user")
                     any_answered = True
                 drafts = _gen(_drafted_essays, facts, answer_fn, _audit)
                 for a in drafts:
@@ -736,7 +736,7 @@ def _apply_to_job(job: dict, answers, runs_root: Path, profile_dir: Path,
                         # select_option(label=...) raises if no option matches -> fill_error
                         # (the verified set: a value that isn't an option never reports answered).
                         rec = {"q": sq.label, "kind": "select",
-                               "status": "answered", "answered_by": "sam", "reason": ""}
+                               "status": "answered", "answered_by": "user", "reason": ""}
                         try:
                             page.select_option(sq.selector, label=_pv)
                             rec["value"] = _pv
@@ -745,7 +745,7 @@ def _apply_to_job(job: dict, answers, runs_root: Path, profile_dir: Path,
                             _halt("unknown_widget", code_source="orchestrator.py:provide-select",
                                   code_snippet="provided <select> value did not match an option")
                         out.generated.append(rec)
-                        ctx.log("answer", sq.label, status=rec["status"], qkind="select", source="sam")
+                        ctx.log("answer", sq.label, status=rec["status"], qkind="select", source="user")
                         any_answered = True
                         continue
                     # Huge dropdowns (e.g. Lever's ~thousands-of-universities list) would
@@ -809,7 +809,7 @@ def _apply_to_job(job: dict, answers, runs_root: Path, profile_dir: Path,
                         # treat that as fill_error (live-dom rule), never a phantom answered.
                         want = [p.strip() for p in _pv.split(",") if p.strip()] or [_pv.strip()]
                         rec = {"q": cg.label, "kind": "checkbox_group",
-                               "status": "answered", "answered_by": "sam", "reason": ""}
+                               "status": "answered", "answered_by": "user", "reason": ""}
                         checked = []
                         try:
                             for val in want:
@@ -824,7 +824,7 @@ def _apply_to_job(job: dict, answers, runs_root: Path, profile_dir: Path,
                                   code_snippet="provided checkbox-group subset could not be checked")
                         out.generated.append(rec)
                         ctx.log("answer", cg.label, status=rec["status"],
-                                qkind="checkbox_group", source="sam")
+                                qkind="checkbox_group", source="user")
                         any_answered = True
                         continue
                     # EEO/self-ID "mark all that apply" (race / ethnicity / orientation / gender)
@@ -868,7 +868,7 @@ def _apply_to_job(job: dict, answers, runs_root: Path, profile_dir: Path,
                         # (live-dom rule). This is the Anthropic "AI Policy" / "interviewed
                         # before?" case the re-stage loop got stuck on.
                         rec = {"q": rq.label, "kind": "react_select",
-                               "status": "answered", "answered_by": "sam", "reason": ""}
+                               "status": "answered", "answered_by": "user", "reason": ""}
                         if adapter.select_react_by_label(page, rq.label, _pv):
                             rec["value"] = _pv
                         else:
@@ -878,7 +878,7 @@ def _apply_to_job(job: dict, answers, runs_root: Path, profile_dir: Path,
                                   code_snippet="provided react-select option did not register")
                         out.generated.append(rec)
                         ctx.log("answer", rq.label, status=rec["status"],
-                                qkind="react_select", source="sam")
+                                qkind="react_select", source="user")
                         any_answered = True
                         continue
                     if len(rq.options) > 60:
@@ -1020,13 +1020,13 @@ def _apply_to_job(job: dict, answers, runs_root: Path, profile_dir: Path,
             from .captcha import detect_captcha
             cap = detect_captcha(page)
             if cap:
-                out.status = "needs_sam"
+                out.status = "needs_you"
                 out.halt_reason = (f"captcha-gated ({cap}) — manual submit required: the user "
                                    "solves the captcha and clicks submit")
                 ctx.log("captcha", out.halt_reason, captcha_kind=cap)
                 # escalate/captcha: only a human-in-browser can solve it — never an answer box.
                 _halt("captcha", code_source="orchestrator.py:641",
-                      code_snippet="if cap: out.status='needs_sam' (captcha-gated)")
+                      code_snippet="if cap: out.status='needs_you' (captcha-gated)")
                 return out
 
             if missing:
