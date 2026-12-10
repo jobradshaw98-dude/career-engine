@@ -533,7 +533,7 @@ def _apply_to_job(job: dict, answers, runs_root: Path, profile_dir: Path,
                     if geo_mismatch:
                         out.halt_reason = (
                             f"work-auth question needs the user — this role is based outside the US "
-                            f"({role_location!r}), where your US (TN) authorization doesn't apply; "
+                            f"({role_location!r}), where US work authorization may not apply; "
                             f"not auto-answering: {q.label}")
                     else:
                         out.halt_reason = f"work-auth question needs the user: {q.label}"

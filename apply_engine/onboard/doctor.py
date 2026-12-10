@@ -90,7 +90,7 @@ def run_checks() -> list:
     else:
         missing = [k for k in ("full_name", "email", "phone", "city", "country") if not str(app.get(k, "")).strip()]
         if "self_id" in app and not isinstance(app.get("self_id"), dict):
-            missing.append("self_id is not a set of answers (restore it from applicant_profile.json.bak or re-run init)")
+            missing.append("self_id is not a set of answers (restore it from the newest applicant_profile.json.*.bak or re-run init)")
         if _still_example(app_text):
             missing.insert(0, "still the sample person")
         checks.append(_check("Application details", not missing, REQUIRED,

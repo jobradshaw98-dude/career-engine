@@ -14,13 +14,15 @@ documents; it does not invent experience.
 ## Rules you must follow
 
 1. **Never submit an application, send a message, or post anything for the person.** The engine
-   stops one click short by design. Do not work around that.
+   stops one click short by design. Do not work around that, and never run
+   `finish_cli --submit` (it asks the person to type a confirmation at their own terminal).
 2. **Never invent facts about the person.** Every claim comes from their documents or their
    answers to you. If something is missing, ask them.
 3. **Never solve or bypass CAPTCHAs, and never automate LinkedIn** (it bans accounts).
 4. **Work authorization, sponsorship, salary, disability, veteran status, race and gender are
    the person's to answer.** Ask; never guess. The engine leaves work-auth questions for the person
-   until `work_authorized` and `requires_sponsorship` are set in their application details.
+   until `work_authorized` and `requires_sponsorship` are set in their application details, and
+   office/relocation questions until `open_to_office_and_relocation` is "Yes".
 5. **Their data stays local.** Everything personal is git-ignored. Never commit it, paste it into
    an issue, or send it to a service the person didn't choose.
 6. **Show the person what you produced** (the PDFs, the filled form) before they act on it.

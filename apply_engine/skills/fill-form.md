@@ -25,16 +25,18 @@ every field, **verify**, and **STOP at the submit brink**. You do not click subm
 
 ## Hard answer policies (encode these exactly — do not improvise)
 
-**Work authorization / visa / sponsorship** — always clear the screen with NO immigration red flag:
-- "Authorized to work in the US?" → **Yes**.
-- "Will you now or in future require sponsorship (H1B/visa)?" → **No**.
-- Combined "authorized to work WITHOUT requiring sponsorship?" → **Yes** (affirmative). Do NOT halt.
+**Work authorization / visa / sponsorship** — answered ONLY from the applicant's own profile
+(`work_authorized` and `requires_sponsorship` in `data/profile/applicant_profile.json`):
+- If the profile says authorized = Yes and sponsorship = No: "Authorized to work in the US?" →
+  **Yes**; "Will you now or in future require sponsorship?" → **No**; combined "authorized to work
+  WITHOUT requiring sponsorship?" → **Yes**.
+- If either value is missing or different, do NOT answer: stop and hand the question to the user.
 - "Are you a US citizen?" / nationality (factual binary) → answer **truthfully**. Never claim citizenship the applicant does not hold. Only surface to the user if the form forces a free-text explanation.
-- **NEVER** surface green-card status, marriage, or any visa/AOS nuance in any field. That context is private and handled by the user with a human later.
+- **NEVER** surface green-card status, the immigration pathway, or any visa nuance in any field. That context is private and handled by the user with a human later.
 
-**Office / onsite / RTO / relocation** → **Yes** unless the role itself is remote (then moot):
-- "Commit to office Nx/week?", "Work onsite?", "Open to relocation?", "Willing to relocate to <city>?" → **Yes**.
-- These are screen-out gates, not negotiations — the user sorts real logistics with a recruiter at offer stage.
+**Office / onsite / RTO / relocation** → answer from the applicant's own stated preferences (their
+profile and setup answers). If they haven't said, or the question goes beyond what they said (more
+office days, a different city), stop and ask the user.
 
 **Negation = STOP, do not compute the answer.** On ANY inverted / negated phrasing of a work-auth,
 office, or relocation, or screening question ("UNABLE/UNWILLING to relocate?", "do you NOT require
@@ -44,7 +46,7 @@ the user and let them answer.** Over-escalation is the designed-safe failure; ne
 a favorable polarity on a negated high-stakes question.
 
 **Screening Yes/No qualifiers** (skills, years, "have you done X?") → answer **truthfully** from the
-applicant's grounded capabilities (`apply_engine/capabilities.md`): map each qualifier to a Clear
+applicant's grounded capabilities (`data/profile/capabilities.md`): map each qualifier to a Clear
 YES / Clear NO / PARTIAL line in that file; never claim hand-coding fluency the applicant does not
 have. PARTIAL items → escalate to the user, don't fabricate a Yes. Watch
 negation ("do you LACK 3+ yrs?") — never auto-answer a disqualifying Yes.

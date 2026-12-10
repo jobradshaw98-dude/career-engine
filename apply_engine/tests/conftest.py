@@ -122,7 +122,7 @@ def _isolate_manifest(tmp_path_factory, monkeypatch):
 
 _BACKEND_ENV = ("CAREER_ENGINE_LLM", "CAREER_ENGINE_MODEL", "CAREER_ENGINE_LLM_CMD",
                 "CAREER_ENGINE_BASE_URL", "CAREER_ENGINE_API_KEY", "OPENAI_API_KEY",
-                "XAI_API_KEY", "OPENROUTER_API_KEY")
+                "XAI_API_KEY", "OPENROUTER_API_KEY", "ANTHROPIC_API_KEY")
 
 
 @pytest.fixture(autouse=True)
@@ -140,8 +140,9 @@ def _cleared_applicant(request, monkeypatch):
     @pytest.mark.real_work_auth."""
     if "real_work_auth" in request.keywords:
         return
-    from apply_engine import work_auth
+    from apply_engine import office_commitment, work_auth
     monkeypatch.setattr(work_auth, "_applicant_cleared", lambda: True)
+    monkeypatch.setattr(office_commitment, "_applicant_open_to_office", lambda: True)
 
 
 @pytest.fixture(autouse=True)
@@ -159,6 +160,21 @@ def _block_live_model_calls(request, monkeypatch):
         raise backends.LLMUnavailable("live model HTTP call blocked in tests")
     monkeypatch.setattr(backends, "_run", _no_subprocess)
     monkeypatch.setattr(backends.urllib.request, "urlopen", _no_http)
+
+    # Older call sites (llm.make_claude_llm / run_claude_agent) run `claude` through
+    # subprocess.run directly. Refuse any subprocess whose program is a model CLI.
+    import os
+    import subprocess
+    real_run = subprocess.run
+    model_clis = {"claude", "codex", "gemini"}
+
+    def _guarded_run(args, *a, **k):
+        prog = args[0] if isinstance(args, (list, tuple)) and args else (args or "")
+        name = os.path.splitext(os.path.basename(str(prog)))[0].lower()
+        if name in model_clis:
+            raise backends.LLMUnavailable(f"live {name} call blocked in tests")
+        return real_run(args, *a, **k)
+    monkeypatch.setattr(subprocess, "run", _guarded_run)
 
 
 @pytest.fixture(scope="session")

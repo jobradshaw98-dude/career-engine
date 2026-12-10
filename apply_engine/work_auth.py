@@ -7,7 +7,7 @@ Locked rules (2026-05-31, combined-question hardening 2026-06-01):
      requiring sponsorship?"          (answer the no-red-flag option: Yes to
                                        "authorized without sponsorship" / No to
                                        "do you require sponsorship") — do NOT halt
-  - citizenship / nationality     -> HALT (factual, Canadian; hand to the user)
+  - citizenship / nationality     -> HALT (factual; hand to the user)
   - free-text visa / ambiguous    -> HALT
   - unrelated                     -> UNRELATED (caller handles normally)
 

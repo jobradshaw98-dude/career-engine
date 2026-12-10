@@ -42,7 +42,7 @@ career-engine init --from "/path/to/their/folder"
 ```
 
 It reads every file, then writes their profile files (listed in AGENTS.md) and a list of questions.
-Existing files are backed up as `*.bak` before being replaced. It takes 3-10 minutes and prints
+Existing files are backed up (dated `*.bak` copies) before being replaced. It usually takes 1-5 minutes and prints
 "still working" every 30 seconds: wait for it, and never start a second copy (it refuses anyway).
 
 No AI backend at all? `career-engine init --from <folder> --no-llm`, then follow
@@ -79,6 +79,8 @@ Always make sure these are answered, because they decide how forms get filled:
 - **work authorization and sponsorship**: set `work_authorized` and `requires_sponsorship`
   ("Yes"/"No") in `data/profile/applicant_profile.json`. Until both are set, the engine hands every
   work-authorization question back to the person instead of answering it.
+- **office / hybrid / relocation**: set `open_to_office_and_relocation` ("Yes"/"No"). Only "Yes"
+  lets the engine answer those questions Yes; otherwise it asks the person each time.
 - target roles, levels and locations (this drives the fit score)
 
 ## 6. Check

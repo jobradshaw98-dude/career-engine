@@ -77,7 +77,11 @@ def parse_json(text: str) -> dict:
 def _write(path: Path, content: str, written: list):
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists() and path.read_text(encoding="utf-8", errors="replace") != content:
-        shutil.copyfile(path, path.with_name(path.name + ".bak"))
+        # A dated copy every time, so a second refresh can't overwrite the backup that holds
+        # the person's own edits.
+        import datetime as _dt
+        stamp = _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+        shutil.copyfile(path, path.with_name(f"{path.name}.{stamp}.bak"))
     path.write_text(content, encoding="utf-8")
     written.append(path)
 

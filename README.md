@@ -100,12 +100,14 @@ Tailored to the posting, grounded only in the profile, auto-fit to one page.*
 
 ## Safety & scope
 
-- **It never submits.** Forms are filled and verified to the submit button; the click is yours.
+- **It never submits on its own.** Forms are filled and verified to the submit button; the click is
+  yours. (The one built-in submit command, `python -m apply_engine.finish_cli <job> --submit`, only runs
+  when you type a confirmation at a real terminal; scripts and AI agents can't trigger it.)
 - **It never invents.** Answers come from your facts; fixed rule checks block invented tools,
   numbers, employers or outcomes, and anything that fails goes back to you.
 - **Sensitive answers stay yours.** Work authorization and sponsorship are answered only from what
-  you set (`work_authorized`, `requires_sponsorship`); until then every such question is left for
-  you. Self-identification answers default to "prefer not to say".
+  you set (`work_authorized`, `requires_sponsorship`), and office/relocation questions only when
+  `open_to_office_and_relocation` is "Yes"; until then every such question is left for you. Self-identification answers default to "prefer not to say".
 - **No CAPTCHA solving, no anti-detection, no LinkedIn automation.** It stops and hands off.
 - **Your data stays on your machine** except what your chosen AI provider sees when drafting.
 - **You own ToS compliance** for the sites you use it on, for your own applications.
@@ -117,7 +119,7 @@ The whole pipeline is **AI-orchestrated**, but the decisions that must be exact 
 that runs end-to-end), a **subagent** (a smaller AI spun up for one bounded job), a **tool / gate**
 (deterministic Python), and a **skill** (a markdown rule-sheet the AI loads). The flow: `source`
 finds leads → `qualify` enriches and scores them → `build` drafts the documents → `apply` fills the
-form → **you** submit → `track` reads the reply. `engage` is the daily routine that drives it all to
+form → **you** submit. `engage` is the daily routine that drives it all to
 the brink autonomously.
 
 ```mermaid

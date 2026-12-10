@@ -39,7 +39,7 @@ Return STRICT JSON only (no prose, no code fences) with exactly these keys:
     "phone_country": "", "city": "", "state": "", "country": "",
     "linkedin": "", "website": "", "portfolio_url": "",
     "how_did_you_hear": "Company website",
-    "work_authorized": "", "requires_sponsorship": "",
+    "work_authorized": "", "requires_sponsorship": "", "open_to_office_and_relocation": "",
     "self_id": {"gender": "Decline to self-identify", "race": "Decline to self-identify",
                 "hispanic": "Decline to self-identify", "veteran": "I don't wish to answer",
                 "disability": "I do not want to answer"},
@@ -54,7 +54,9 @@ Return STRICT JSON only (no prose, no code fences) with exactly these keys:
 
 QUESTIONS
 - Ask about every empty field that applications need: phone, location, LinkedIn, work
-  authorization, sponsorship, target roles, earliest start date.
+  authorization, sponsorship, target roles, earliest start date, and whether they will answer
+  Yes to in-office / hybrid / relocation questions (`applicant.open_to_office_and_relocation`,
+  "Yes" or "No"; with no answer the engine hands those questions back to them).
 - Ask about weak spots that would make documents better: a role with no measurable results
   ("What changed because of your work on X? Any numbers?"), unexplained gaps, unclear dates, which
   of two conflicting facts is right, what kind of roles/companies/locations/salary band they are

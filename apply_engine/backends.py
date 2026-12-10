@@ -78,18 +78,35 @@ def _llm_setting(key: str, env: str):
     return (load_settings().get("llm") or {}).get(key)
 
 
+def _custom_base():
+    return os.environ.get("CAREER_ENGINE_BASE_URL") or _llm_setting("base_url", "_unused_")
+
+
 def _api_preset():
-    """(key, base_url, default_model) for the first API key found, else None."""
+    """(key, base_url, default_model) for the first API key found, else None. A provider's key
+    is only ever sent to that provider's own address; a custom base URL pairs with
+    CAREER_ENGINE_API_KEY (or no key, for local servers like Ollama)."""
     for env, base, model in _API_PRESETS:
         key = os.environ.get(env)
         if key:
-            base = os.environ.get("CAREER_ENGINE_BASE_URL") or _llm_setting("base_url", "_unused_") or base
+            if env == "CAREER_ENGINE_API_KEY":
+                base = _custom_base()
+                if not base:
+                    raise LLMUnavailable("CAREER_ENGINE_API_KEY is set but no server address: set "
+                                         "CAREER_ENGINE_BASE_URL (or llm.base_url in settings.json).")
             return key, base, model
     # Keyless local servers (Ollama etc.) — a base URL alone is enough.
-    base = os.environ.get("CAREER_ENGINE_BASE_URL") or _llm_setting("base_url", "_unused_")
+    base = _custom_base()
     if base:
         return "", base, None
     return None
+
+
+def _api_chosen() -> bool:
+    """An API is only auto-picked when it was set up for career-engine itself. A provider key
+    that happens to be in the environment (OPENAI_API_KEY for some other tool) is billed to
+    someone's account, so it needs an explicit CAREER_ENGINE_LLM=openai."""
+    return bool(os.environ.get("CAREER_ENGINE_API_KEY") or _custom_base())
 
 
 def detect() -> list[str]:
@@ -123,8 +140,14 @@ def active() -> str:
     """The backend that will be used. Raises LLMUnavailable if none is usable."""
     choice = (_llm_setting("backend", "CAREER_ENGINE_LLM") or "auto").strip().lower()
     if choice == "auto":
-        found = detect()
+        found = [b for b in detect() if b != "openai" or _api_chosen()]
         if not found:
+            keys = [e for e, _b, _m in _API_PRESETS[1:] if os.environ.get(e)]
+            if keys:
+                raise LLMUnavailable(
+                    f"Found {', '.join(keys)} in your environment, but career-engine won't spend an API "
+                    "key you didn't pick for it. To use it (billed to that account), set "
+                    "CAREER_ENGINE_LLM=openai, or llm.backend in data/settings.json.")
             raise LLMUnavailable(_HOW_TO_FIX)
         return found[0]
     if choice not in BACKENDS:
@@ -178,6 +201,16 @@ def _need_text(out: str, r, label: str) -> str:
     return out
 
 
+_warned = set()
+
+
+def _warn_anthropic_key():
+    if os.environ.get("ANTHROPIC_API_KEY") and "anthropic" not in _warned:
+        _warned.add("anthropic")
+        print("  note: ANTHROPIC_API_KEY is set, so `claude -p` bills that API key rather than your "
+              "Claude subscription. Unset it to use the subscription.", file=sys.stderr, flush=True)
+
+
 def _call_claude(prompt: str, model, system: str, timeout: int) -> str:
     # Lean launch: no tools, no MCP servers, and none of the user's own Claude Code settings or
     # hooks (those would add their personal instructions to every draft and slow each call).
@@ -187,6 +220,7 @@ def _call_claude(prompt: str, model, system: str, timeout: int) -> str:
             "--model", model or "sonnet", "--strict-mcp-config", "--tools", "",
             "--setting-sources", ""]
     full = f"{system}\n\n{prompt}" if system else prompt
+    _warn_anthropic_key()
     r = _run(args, full, timeout, label="claude -p")
     return _need_text(r.stdout, r, "claude -p")
 

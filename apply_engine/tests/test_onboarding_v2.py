@@ -146,7 +146,8 @@ def test_existing_file_is_backed_up(home):
     f.write_text("my own words", encoding="utf-8")
     seq = iter([json.dumps(FACTS), json.dumps(DOCS)])
     setup.build("x", llm=lambda p, s: next(seq), log=lambda *_: None)
-    assert f.with_name(f.name + ".bak").read_text(encoding="utf-8") == "my own words"
+    baks = list(f.parent.glob(f.name + ".*.bak"))
+    assert len(baks) == 1 and baks[0].read_text(encoding="utf-8") == "my own words"
 
 
 def test_init_no_llm_writes_agent_task(home, tmp_path, capsys):
@@ -246,7 +247,11 @@ def test_backend_auto_order_and_errors(monkeypatch):
     with pytest.raises(backends.LLMUnavailable, match="CAREER_ENGINE_LLM_CMD"):
         backends.active()
     monkeypatch.setenv("XAI_API_KEY", "k")
-    assert backends.active() == "openai"
+    with pytest.raises(backends.LLMUnavailable, match="won't spend an API key"):
+        backends.active()                       # a stray provider key is never auto-picked
+    monkeypatch.setenv("CAREER_ENGINE_LLM", "openai")
+    assert backends.active() == "openai"        # ...only when chosen explicitly
+    monkeypatch.delenv("CAREER_ENGINE_LLM")
     monkeypatch.setattr(backends.shutil, "which", lambda n: f"/bin/{n}" if n == "codex" else None)
     assert backends.active() == "codex"
     monkeypatch.setenv("CAREER_ENGINE_LLM", "gemini")
@@ -263,6 +268,7 @@ def test_backend_settings_file(monkeypatch, tmp_path):
 
 def test_openai_backend_request_shape(monkeypatch):
     monkeypatch.setenv("XAI_API_KEY", "secret")
+    monkeypatch.setenv("CAREER_ENGINE_LLM", "openai")
     monkeypatch.setattr(backends.shutil, "which", lambda n: None)
     sent = {}
 
@@ -505,3 +511,27 @@ def test_resume_bullets_are_not_positioned_boxes():
     css = (config.PKG_DIR / "builder" / "templates" / "resume_template.html").read_text(encoding="utf-8")
     block = css[css.index("ul.bl li {"):css.index("/* ── EDUCATION")]
     assert "position:" not in block.replace("position: relative/absolute", "")
+
+
+def test_provider_key_is_never_sent_to_a_custom_server(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-real")
+    monkeypatch.setenv("CAREER_ENGINE_BASE_URL", "https://example.invalid/v1")
+    key, base, _m = backends._api_preset()
+    assert base == "https://api.openai.com/v1" and key == "sk-real"
+    monkeypatch.delenv("CAREER_ENGINE_BASE_URL")
+    monkeypatch.setenv("CAREER_ENGINE_API_KEY", "ck")
+    with pytest.raises(backends.LLMUnavailable, match="CAREER_ENGINE_BASE_URL"):
+        backends._api_preset()
+
+
+def test_submit_needs_a_person_at_a_terminal(monkeypatch):
+    from apply_engine import finish_cli
+
+    class NoTTY(io.StringIO):
+        def isatty(self):
+            return False
+    assert finish_cli._person_confirms("JOB-1", stdin=NoTTY("SUBMIT JOB-1\n")) is False
+    called = []
+    monkeypatch.setattr(finish_cli, "finish_job", lambda *a, **k: called.append(1) or {"ok": True})
+    monkeypatch.setattr(finish_cli, "_person_confirms", lambda job_id, stdin=None: False)
+    assert finish_cli.main(["JOB-1", "--submit"]) == 3 and not called

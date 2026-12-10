@@ -93,7 +93,26 @@ _OFFICE_CONTEXT = re.compile(
 )
 
 
+def _applicant_open_to_office() -> bool:
+    """True only when the applicant's own profile says yes to in-office / hybrid / relocation
+    (`open_to_office_and_relocation`). Without that, these questions go back to the person."""
+    import json
+    from . import config
+    try:
+        prof = json.loads(config.PROFILE_JSON.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return str(prof.get("open_to_office_and_relocation", "")).strip().lower() in ("yes", "y", "true")
+
+
 def classify_office_commitment(label: str) -> OfficeCommitmentDecision:
+    decision = _classify_label(label)
+    if decision == OfficeCommitmentDecision.AUTO_YES and not _applicant_open_to_office():
+        return OfficeCommitmentDecision.UNRELATED
+    return decision
+
+
+def _classify_label(label: str) -> OfficeCommitmentDecision:
     """Classify a question label. AUTO_YES only for a genuine office/in-person/hybrid/RTO/
     days-per-week-in-office commitment; UNRELATED for everything else (caller escalates).
 
