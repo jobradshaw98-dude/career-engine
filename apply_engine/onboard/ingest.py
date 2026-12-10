@@ -43,7 +43,10 @@ def _docx_text(path: Path) -> str:
 
 
 def _pdf_text(path: Path) -> str:
-    import fitz  # PyMuPDF
+    try:
+        import pymupdf as fitz
+    except ImportError:
+        import fitz  # older PyMuPDF
     with fitz.open(str(path)) as doc:
         return "\n".join(page.get_text() for page in doc)
 
